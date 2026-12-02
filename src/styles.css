@@ -164,12 +164,6 @@ button, input, select { font: inherit; color: inherit; }
 .legend-row span:nth-child(2) { flex: 1 1 auto; }
 .legend-row b { font-weight: var(--weight-bold); }
 .swatch { width: 16px; height: 16px; border-radius: 4px; flex: none; }
-.load-cols { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
-.load-col { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.load-track { height: 168px; border-radius: 6px; background: var(--ds-background-accent-gray-subtlest); overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; }
-.load-track span { display: block; flex: none; }
-.load-label { text-align: center; font-size: 11px; line-height: 14px; color: var(--ds-text-subtlest); }
-.load-label.is-today { color: var(--ds-link); font-weight: var(--weight-bold); }
 .c-high { background: var(--ds-chart-danger); }
 .c-medium { background: var(--ds-chart-warning); }
 .c-low { background: var(--ds-chart-success); }
@@ -319,22 +313,6 @@ button, input, select { font: inherit; color: inherit; }
 .custom-color { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
 .custom-color input { width: 44px; height: 44px; padding: 0; border: 1px solid var(--ds-border); border-radius: 8px; background: none; cursor: pointer; }
 
-/* Busy-days calendar in the task dialog (react-calendar) */
-.busy-cal.react-calendar { width: 100%; border: 1px solid var(--ds-border); border-radius: var(--ds-radius-small); background: var(--ds-surface); color: var(--ds-text); font: inherit; }
-.busy-cal .react-calendar__navigation button { min-height: 44px; color: var(--ds-text); }
-.busy-cal .react-calendar__tile { position: relative; min-height: 44px; color: var(--ds-text); border-radius: 4px; }
-.busy-cal .react-calendar__month-view__days__day--neighboringMonth { color: var(--ds-text-subtlest); }
-.busy-cal .react-calendar__tile:enabled:hover, .busy-cal .react-calendar__tile:enabled:focus { background: var(--ds-background-neutral-hovered); }
-.busy-cal .react-calendar__tile--now { background: none; color: var(--ds-text-brand, var(--ds-background-brand-bold)); font-weight: var(--weight-bold); box-shadow: inset 0 0 0 2px var(--ds-background-brand-bold); }
-.busy-cal .react-calendar__tile--now::after { content: "Today"; display: block; font-size: 9px; line-height: 1; margin-top: 2px; }
-.busy-1 { background: color-mix(in srgb, var(--ds-background-brand-bold) 14%, transparent) !important; }
-.busy-2 { background: color-mix(in srgb, var(--ds-background-brand-bold) 30%, transparent) !important; }
-.busy-3 { background: color-mix(in srgb, var(--ds-background-brand-bold) 50%, transparent) !important; }
-.busy-cal .react-calendar__tile--active, .busy-cal .react-calendar__tile--active:enabled:hover { background: var(--ds-background-brand-bold) !important; color: var(--ds-text-inverse); }
-.busy-count { position: absolute; top: 2px; right: 4px; font-size: 10px; font-weight: 653; }
-.busy-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-.busy-legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; }
-.busy-legend .btn { margin-left: auto; }
 
 
 /* ---------- All High tasks ---------- */
@@ -406,9 +384,7 @@ button, input, select { font: inherit; color: inherit; }
 }
 .archive-actions { display: flex; gap: 4px; flex: none; }
 
-/* ---------- Segmented switch (calendar load) ---------- */
-.date-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
-.date-head .label b { color: var(--ds-text); font-weight: var(--weight-bold); }
+/* ---------- Segmented switch ---------- */
 .seg { display: flex; align-items: center; gap: 8px; margin: 0; padding: 0; border: 0; min-width: 0; }
 .seg-legend { float: left; padding: 0; font-size: 12px; line-height: 16px; color: var(--ds-text-subtlest); }
 .seg-opt { position: relative; }
@@ -429,74 +405,20 @@ button, input, select { font: inherit; color: inherit; }
   .seg-opt span { height: 44px; justify-content: center; }
 }
 
-/* ---------- Planner ---------- */
-.planner { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
-.planner-cal { flex: 999 1 640px; min-width: 0; }
-.planner-side { flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
-.planner-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 12px 16px; }
-.planner-bar .btn--icon { font-size: 18px; }
-.planner-month { margin: 0; font-size: 20px; line-height: 24px; font-weight: var(--weight-bold); }
-.planner-legend { margin-left: auto; }
-.planner-free-swatch { background: var(--ds-surface); box-shadow: inset 0 0 0 1px var(--ds-border-input); }
-.planner-week, .planner-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
-.planner-week { border-top: 1px solid var(--ds-border); }
-.planner-week span { padding: 6px 8px; font-size: 11px; line-height: 16px; font-weight: var(--weight-bold); color: var(--ds-text-subtlest); text-transform: uppercase; }
-.planner-grid { gap: 1px; background: var(--ds-border); border-top: 1px solid var(--ds-border); }
-.planner-day {
-  display: flex; flex-direction: column; align-items: stretch; gap: 3px; min-width: 0; min-height: 112px;
-  padding: 6px 8px; border: 0; background: var(--ds-surface); color: var(--ds-text); text-align: left; cursor: pointer;
-}
-.planner-day:hover { box-shadow: inset 0 0 0 2px var(--ds-border-bold); }
-.planner-day.is-other { background: var(--ds-surface-sunken) !important; color: var(--ds-text-subtlest); }
-.planner-day.is-picked { box-shadow: inset 0 0 0 3px var(--ds-background-brand-bold); }
-.planner-day:focus-visible { outline: 2px solid var(--ds-border-focused); outline-offset: -2px; }
-.planner-day-head { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
-.planner-num { display: inline-grid; place-items: center; min-width: 24px; height: 24px; font-weight: var(--weight-bold); }
-.planner-num.is-today { border-radius: 12px; background: var(--ds-background-brand-bold); color: var(--ds-text-inverse); }
-.planner-count { font-size: 11px; line-height: 16px; font-weight: var(--weight-bold); }
-.planner-free { font-size: 11px; line-height: 16px; font-weight: var(--weight-bold); color: var(--ds-text-success); }
-.planner-chip { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: 12px; line-height: 16px; }
-.planner-chip .tile--sm { width: 8px; height: 8px; border-radius: 2px; }
-.planner-chip span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.planner-more { font-size: 12px; line-height: 16px; font-weight: 500; color: var(--ds-text-subtle); }
-.planner-side-head { display: flex; flex-direction: column; gap: 4px; padding: 16px 16px 12px; }
-.h2-day { margin: 0; font-size: 20px; line-height: 24px; font-weight: var(--weight-bold); }
-.planner-empty { margin: 0 16px; padding: 12px; border-radius: var(--ds-radius-small); background: var(--ds-background-success); color: var(--ds-text-success); }
-.planner-add { width: 100%; height: 40px; }
-.planner-summary { display: flex; flex-direction: column; gap: 8px; }
-.planner-summary > div { display: flex; justify-content: space-between; gap: 12px; color: var(--ds-text-subtle); }
-.planner-summary b { color: var(--ds-text); font-weight: var(--weight-bold); }
+/* ---------- Area switch (Priority page) ---------- */
+.area-switch .seg-opt span { height: 32px; padding: 0 16px; }
 @media (max-width: 600px) {
-  .planner-cal { flex-basis: 100%; }
-  .planner-bar { padding: 8px; }
-  .planner-legend { margin-left: 0; }
-  .planner-week span { padding: 4px 0; text-align: center; }
-  .planner-grid { gap: 3px; padding: 0 6px 8px; background: none; border-top: 0; }
-  .planner-day { min-height: 44px; padding: 0; align-items: center; justify-content: center; border-radius: var(--ds-radius-small); position: relative; }
-  .planner-day.is-picked { background: var(--ds-background-brand-bold) !important; color: var(--ds-text-inverse); box-shadow: none; }
-  .planner-day-head { justify-content: center; }
-  .planner-count { position: absolute; top: 2px; right: 3px; font-size: 10px; line-height: 12px; }
-  .planner-count-word, .planner-free, .planner-chip, .planner-more { display: none; }
-  .planner-num.is-today { background: none; color: inherit; box-shadow: inset 0 0 0 2px var(--ds-background-brand-bold); border-radius: var(--ds-radius-small); }
-  .planner-add { height: 48px; font-size: 16px; }
+  .area-switch .seg-opt span { height: 44px; }
 }
 
-/* Task row in a narrow panel: name on top, labels and due below (like on phone). */
-.task--compact { flex-wrap: wrap; row-gap: 2px; padding: 8px 16px; }
-.task--compact .task-name { flex: 1 1 calc(100% - 84px); }
-.task--compact .task-edit { order: 2; }
-.task--compact .task-meta { order: 3; flex: 1 1 100%; padding-left: 28px; gap: 8px; }
-.task--compact .task-due { min-width: 0; text-align: left; display: flex; align-items: baseline; gap: 6px; }
-.task--compact .task-due b { display: inline; font-size: 12px; line-height: 16px; }
-
-/* Five menu links: one row that scrolls sideways on a phone */
+/* Menu links: one row that scrolls sideways on a phone */
 .nav-link { white-space: nowrap; }
 @media (max-width: 600px) {
   .nav-links { width: 100%; overflow-x: auto; gap: 2px; }
   .nav-link { height: 44px; padding: 0 10px; flex: none; }
 }
 
-/* ---------- Balance (main page) ---------- */
+/* ---------- Balance (Priority page) ---------- */
 .bal-band { display: flex; flex-wrap: wrap; align-items: center; gap: 20px 32px; padding: 20px 24px; }
 .bal-total { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; flex: none; }
 .bal-label { margin: 0; font-size: 12px; line-height: 16px; font-weight: var(--weight-bold); color: var(--ds-text-subtle); }
@@ -545,7 +467,6 @@ button, input, select { font: inherit; color: inherit; }
 .stat b { display: block; font-size: 16px; line-height: 20px; font-weight: var(--weight-bold); }
 .stat span { display: block; }
 .formula { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; line-height: 16px; color: var(--ds-text-subtlest); overflow-wrap: anywhere; }
-.formula--box { margin: 12px 0; padding: 10px 12px; border-radius: 6px; background: var(--ds-surface-sunken); color: var(--ds-text); line-height: 18px; }
 
 .ptasks { display: flex; flex-direction: column; gap: 6px; }
 .ptasks-title { font-size: 12px; line-height: 16px; font-weight: var(--weight-bold); color: var(--ds-text-subtle); }
@@ -570,12 +491,6 @@ button, input, select { font: inherit; color: inherit; }
 .zero .quiet > span:not(.tile) { flex: 1 1 auto; min-width: 0; }
 .zero .quiet .btn, .zero .quiet .link-btn { flex: none; }
 
-.load-track--short { height: 88px; }
-.c-past { background: var(--ds-border-input); }
-.c-today { background: var(--ds-background-brand-bold); }
-.rules { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
-.rules b { display: block; font-weight: var(--weight-bold); }
-.rules span { display: block; color: var(--ds-text-subtle); }
 
 /* Choice chips in the dialogs: task size, project importance */
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }

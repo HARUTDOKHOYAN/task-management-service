@@ -53,7 +53,9 @@ Priority is never stored. It is calculated every time from the deadline.
 
 ## Balance rules (must match exactly)
 
-The main page keeps the projects in balance. The goal is a total of 0.
+The Priority page keeps the projects in balance. The goal is a total of 0.
+
+- Area: every project is Work or Learn. Default: Work (old projects too). The Priority page has a Work | Learn switch. Each area has its own scores, total, "Due now", "Work on today", plan for today and last 7 days. Projects from different areas never compete.
 
 - Task size: 10 min, 30 min, 1 hour, 2 hours, 3 hours or 4 hours. Default: 1 hour.
 - Project importance: High = 3, Normal = 2, Low = 1. Default: Normal.
@@ -64,7 +66,7 @@ The main page keeps the projects in balance. The goal is a total of 0.
 - Days since last work: counted from the day the project was created. A finished task of 1 hour or more sets it to 0. A smaller task lowers it in part: 30 minutes cuts it in half, 10 minutes cuts it by one sixth. Archived tasks count too.
 - Score is 0 when the project has no open tasks or is paused.
 - Total = the sum of all scores. Order: highest score first. Same score: higher importance first.
-- Main page: High tasks from all projects are in "Due now", outside the score. The 2 projects with the highest score are "Work on today". Other projects with a score are "Waiting". Score 0 is "At zero".
+- Priority page, for the chosen area: High tasks from all projects of the area are in "Due now", outside the score. The 2 projects with the highest score are "Work on today". Other projects with a score are "Waiting". Score 0 is "At zero".
 - Today's plan = the High tasks + the next task of each "Work on today" project. Next task = priority level, then deadline, then smaller size, then older task.
 - Last 7 days: the total at the end of each day, calculated from the task dates. Nothing is stored.
 - The score is never stored in the database.

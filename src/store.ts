@@ -2,11 +2,11 @@ import { create } from "zustand";
 import { api } from "./api";
 import { canArchive, splitArchived } from "./domain/archive";
 import { toggledDoneOn } from "./domain/daily";
-import { DEFAULT_IMPORTANCE, DEFAULT_SIZE, type FreeTask, type Project, type Routine, type Task } from "./domain/types";
+import { DEFAULT_AREA, DEFAULT_IMPORTANCE, DEFAULT_SIZE, type Area, type FreeTask, type Project, type Routine, type Task } from "./domain/types";
 
 type FlagState = { id: number; text: string; undo?: () => void } | null;
 type TaskInput = Pick<Task, "projectId" | "name" | "date" | "time" | "size" | "pinned">;
-type ProjectInput = Pick<Project, "name" | "color" | "deadline" | "importance">;
+type ProjectInput = Pick<Project, "name" | "color" | "deadline" | "importance" | "area">;
 
 type State = {
   status: "loading" | "ready" | "error";
@@ -21,7 +21,7 @@ type State = {
   open: Set<string>;
   flag: FlagState;
   taskDialog: { projectId?: string; taskId?: string; date?: string } | null;
-  projectDialog: { projectId?: string } | null;
+  projectDialog: { projectId?: string; area?: Area } | null;
   confirmDeleteProject: string | null;
   load: () => Promise<void>;
   tick: () => void;
@@ -38,14 +38,14 @@ type State = {
   addFreeTask: (name: string) => void;
   setFreeDone: (id: string, done: boolean) => void;
   addProject: (p: ProjectInput) => void;
-  updateProject: (id: string, p: Partial<Pick<Project, "name" | "color" | "deadline" | "importance" | "paused" | "note">>) => void;
+  updateProject: (id: string, p: Partial<Pick<Project, "name" | "color" | "deadline" | "importance" | "area" | "paused" | "note">>) => void;
   deleteProject: (id: string) => void;
   toggleOpen: (id: string) => void;
   setAllOpen: (open: boolean) => void;
   showFlag: (text: string, undo?: () => void) => void;
   hideFlag: () => void;
   openTaskDialog: (opts?: { projectId?: string; taskId?: string; date?: string }) => void;
-  openProjectDialog: (projectId?: string) => void;
+  openProjectDialog: (projectId?: string, area?: Area) => void;
   askDeleteProject: (id: string | null) => void;
   closeDialogs: () => void;
 };
@@ -104,8 +104,8 @@ export const useStore = create<State>((set, get) => {
       set({ status: "loading" });
       try {
         const { projects: rawProjects, tasks: all, freeTasks = [], routines = [] } = await api.load();
-        // Older data has no size, importance or pause: use the defaults.
-        const projects = rawProjects.map((p) => ({ ...p, deadline: p.deadline ?? null, importance: p.importance ?? DEFAULT_IMPORTANCE, paused: p.paused ?? false }));
+        // Older data has no size, importance, area or pause: use the defaults. Old projects are Work.
+        const projects = rawProjects.map((p) => ({ ...p, deadline: p.deadline ?? null, importance: p.importance ?? DEFAULT_IMPORTANCE, area: p.area ?? DEFAULT_AREA, paused: p.paused ?? false }));
         const { active: tasks, archived } = splitArchived(all.map((t) => ({ ...t, archivedAt: t.archivedAt ?? null, size: t.size ?? DEFAULT_SIZE })));
         set({ projects, tasks, archived, freeTasks, routines, status: "ready", now: new Date() });
       } catch {
@@ -290,7 +290,7 @@ export const useStore = create<State>((set, get) => {
     showFlag: (text, undo) => set({ flag: { id: ++flagSeq, text, undo } }),
     hideFlag: () => set({ flag: null }),
     openTaskDialog: (opts) => set({ taskDialog: opts ?? {} }),
-    openProjectDialog: (projectId) => set({ projectDialog: { projectId } }),
+    openProjectDialog: (projectId, area) => set({ projectDialog: { projectId, area } }),
     askDeleteProject: (id) => set({ confirmDeleteProject: id }),
     closeDialogs: () => set({ taskDialog: null, projectDialog: null, confirmDeleteProject: null }),
   };

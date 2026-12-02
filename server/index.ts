@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import express, { type NextFunction, type Request, type Response } from "express";
 import { MongoClient, type Collection } from "mongodb";
-import { DEFAULT_IMPORTANCE, DEFAULT_SIZE, IMPORTANCES, SIZES, type FreeTask, type Importance, type Project, type Routine, type Size, type Task } from "../src/domain/types";
+import { AREAS, DEFAULT_AREA, DEFAULT_IMPORTANCE, DEFAULT_SIZE, IMPORTANCES, SIZES, type Area, type FreeTask, type Importance, type Project, type Routine, type Size, type Task } from "../src/domain/types";
 
 const uri = process.env.MONGODB_URI;
 const dbName = process.env.MONGODB_DB ?? "focus-list";
@@ -27,13 +27,14 @@ const isStrOrNull = (v: unknown) => v === null || isStr(v);
 
 function asProject(b: Record<string, unknown>): Project | null {
   const { id, name, color, note, createdAt, updatedAt } = b;
-  // Older projects have no importance and no pause. A project can have no deadline.
+  // Older projects have no importance, no area and no pause. A project can have no deadline.
   const deadline = b.deadline ?? null;
   const importance = b.importance ?? DEFAULT_IMPORTANCE;
   const paused = b.paused ?? false;
+  const area = b.area ?? DEFAULT_AREA;
   if (![id, name, color, note, createdAt, updatedAt].every(isStr) || !isStrOrNull(deadline)) return null;
-  if (!IMPORTANCES.includes(importance as Importance) || typeof paused !== "boolean") return null;
-  return { id, name, color, deadline, importance, paused, note, createdAt, updatedAt } as Project;
+  if (!IMPORTANCES.includes(importance as Importance) || !AREAS.includes(area as Area) || typeof paused !== "boolean") return null;
+  return { id, name, color, deadline, importance, area, paused, note, createdAt, updatedAt } as Project;
 }
 function asTask(b: Record<string, unknown>): Task | null {
   const { id, projectId, name, date, time, pinned, done, doneAt, createdAt, updatedAt } = b;

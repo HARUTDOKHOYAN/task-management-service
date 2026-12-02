@@ -14,8 +14,7 @@ export function TopNav() {
       </div>
       <div className="nav-links">
         <NavLink className="nav-link" to="/" end>Daily</NavLink>
-        <NavLink className="nav-link" to="/main">Main page</NavLink>
-        <NavLink className="nav-link" to="/planner">Planner</NavLink>
+        <NavLink className="nav-link" to="/priority">Priority</NavLink>
         <NavLink className="nav-link" to="/projects">Projects</NavLink>
         <NavLink className="nav-link" to="/archive">Archive</NavLink>
       </div>

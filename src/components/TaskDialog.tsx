@@ -1,32 +1,27 @@
 import { useRef, useState } from "react";
-import Calendar from "react-calendar";
-import "react-calendar/dist/Calendar.css";
-import { fmtDay, iso, parseISO } from "../domain/dates";
-import { fmtMinutes, plural } from "../domain/format";
-import { allLoad, infoOf, projectLoad } from "../domain/priority";
-import { DEFAULT_SIZE, LEVEL_LABEL, SIZES, type Size, type Task } from "../domain/types";
+import { fmtMinutes } from "../domain/format";
+import { infoOf } from "../domain/priority";
+import { AREAS, AREA_LABEL, DEFAULT_SIZE, LEVEL_LABEL, SIZES, type Area, type Size, type Task } from "../domain/types";
+import { readArea } from "../area";
 import { useStore } from "../store";
 import { Modal } from "./Modal";
 import { Lozenge } from "./ui";
-
-/* Which load the calendar shows. Remembered in this browser only. */
-const LOAD_KEY = "focus-list:calendar-load";
-type LoadMode = "all" | "project";
-function readLoadMode(): LoadMode {
-  try {
-    return localStorage.getItem(LOAD_KEY) === "project" ? "project" : "all";
-  } catch {
-    return "all";
-  }
-}
 
 export function TaskDialog({ projectId, taskId, date: startDate }: { projectId?: string; taskId?: string; date?: string }) {
   const { projects, tasks, now, addTask, updateTask, deleteTask, closeDialogs } = useStore();
   const editing = tasks.find((t) => t.id === taskId);
   const [name, setName] = useState(editing?.name ?? "");
-  const [project, setProject] = useState(editing?.projectId ?? projectId ?? projects[0]?.id ?? "");
+  // The task has no area of its own: it follows its project. The area only narrows the project list.
+  const startProject = projects.find((p) => p.id === (editing?.projectId ?? projectId));
+  const [area, setArea] = useState<Area>(() => startProject?.area ?? readArea());
+  const [project, setProject] = useState(() => startProject?.id ?? projects.find((p) => p.area === area)?.id ?? "");
+  const inArea = projects.filter((p) => p.area === area);
+  const chooseArea = (a: Area) => {
+    setArea(a);
+    setProject(projects.find((p) => p.area === a)?.id ?? "");
+    setProjectErr(false);
+  };
   const [date, setDate] = useState(editing?.date ?? startDate ?? "");
-  const [loadMode, setLoadMode] = useState<LoadMode>(readLoadMode);
   const [time, setTime] = useState(editing?.time ?? "");
   const [size, setSize] = useState<Size>(editing?.size ?? DEFAULT_SIZE);
   const [pinned, setPinned] = useState(editing?.pinned ?? false);
@@ -40,17 +35,6 @@ export function TaskDialog({ projectId, taskId, date: startDate }: { projectId?:
     size, pinned, done: false, doneAt: null, archivedAt: null, createdAt: "", updatedAt: "",
   };
   const x = infoOf(draft, projects, now);
-  const others = tasks.filter((t) => t.id !== editing?.id);
-  const showAll = loadMode === "all" || !project;
-  const busy = new Map(
-    (showAll ? allLoad(others, projects, now, 400) : projectLoad(others, projects, project, now, 400))
-      .map((d) => [iso(d.date), d.high + d.medium + d.low]),
-  );
-  const chooseLoad = (mode: LoadMode) => {
-    setLoadMode(mode);
-    try { localStorage.setItem(LOAD_KEY, mode); } catch { /* storage blocked: not important */ }
-  };
-  const onDay = date ? busy.get(date) ?? 0 : 0;
   const why = pinned ? "It is pinned." : !x.due ? "It has no deadline."
     : x.due.days < 0 ? "The deadline has passed." : x.due.days === 0 ? "The deadline is today."
     : x.due.days === 1 ? "The deadline is tomorrow."
@@ -91,17 +75,31 @@ export function TaskDialog({ projectId, taskId, date: startDate }: { projectId?:
         />
         <span className="field-error" id="tNameErr" hidden={!nameErr}>Write a task name.</span>
       </div>
+      <fieldset className="field">
+        <legend>Area</legend>
+        <div className="chips">
+          {AREAS.map((a) => (
+            <label className="chip-opt" key={a}>
+              <input type="radio" name="tArea" checked={area === a} onChange={() => chooseArea(a)} />
+              <span>{AREA_LABEL[a]}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
       <div className="field">
         <label htmlFor="tProject">Project <span className="req">*</span></label>
         <select
-          ref={projectRef} className="input" id="tProject" value={project} aria-describedby="tProjectErr"
+          ref={projectRef} className="input" id="tProject" value={project} aria-describedby="tProjectErr tProjectHelp"
           aria-invalid={projectErr || undefined}
           onChange={(e) => { setProject(e.target.value); setProjectErr(false); }}
         >
           <option value="">Choose a project</option>
-          {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          {inArea.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
         <span className="field-error" id="tProjectErr" hidden={!projectErr}>Choose a project.</span>
+        <span className="field-help" id="tProjectHelp">
+          {inArea.length ? `Only ${AREA_LABEL[area]} projects are in the list.` : `No ${AREA_LABEL[area]} projects yet. Create a project first.`}
+        </span>
       </div>
       <fieldset className="field">
         <legend>Size</legend>
@@ -116,49 +114,11 @@ export function TaskDialog({ projectId, taskId, date: startDate }: { projectId?:
         <span className="field-help">How long the task takes. More than 4 hours? Split it into smaller tasks.</span>
       </fieldset>
       <div className="field">
-        <div className="date-head">
-          <span className="label" id="tDateLabel">Deadline date{date && <>: <b>{fmtDay(parseISO(date))}</b></>}</span>
-          <fieldset className="seg">
-            <legend className="seg-legend">Show load for</legend>
-            <div className="seg-opts">
-              <label className="seg-opt">
-                <input type="radio" name="tLoad" checked={showAll} onChange={() => chooseLoad("all")} />
-                <span>All projects</span>
-              </label>
-              <label className="seg-opt">
-                <input type="radio" name="tLoad" checked={!showAll} disabled={!project} onChange={() => chooseLoad("project")} />
-                <span>This project</span>
-              </label>
-            </div>
-          </fieldset>
-        </div>
-        <Calendar
-          className="busy-cal"
-          locale="en-GB"
-          aria-labelledby="tDateLabel"
-          minDetail="year"
-          value={date ? parseISO(date) : null}
-          onChange={(v) => { if (v instanceof Date) setDate(iso(v)); }}
-          tileClassName={({ date: d, view }) => {
-            if (view !== "month") return null;
-            const n = busy.get(iso(d)) ?? 0;
-            return n === 0 ? null : n === 1 ? "busy-1" : n === 2 ? "busy-2" : "busy-3";
-          }}
-          tileContent={({ date: d, view }) => {
-            const n = view === "month" ? busy.get(iso(d)) ?? 0 : 0;
-            return n ? <span className="busy-count" aria-label={`${n} open ${n === 1 ? "task" : "tasks"}`}>{n}</span> : null;
-          }}
+        <label htmlFor="tDate">Deadline date</label>
+        <input
+          className="input" id="tDate" type="date" value={date}
+          onChange={(e) => { setDate(e.target.value); if (!e.target.value) setTime(""); }}
         />
-        <div className="busy-legend small muted">
-          <span><i className="busy-1" /> 1 task</span>
-          <span><i className="busy-2" /> 2 tasks</span>
-          <span><i className="busy-3" /> 3+ tasks</span>
-          {date && <button type="button" className="btn btn--subtle" onClick={() => { setDate(""); setTime(""); }}>Clear date</button>}
-        </div>
-        <span className="field-help">
-          {showAll ? "Numbers show open tasks from all your projects." : "Numbers show open tasks in this project only."}{" "}
-          {date ? `${fmtDay(parseISO(date))} has ${onDay ? `${plural(onDay, "task")} already` : "no tasks yet"}.` :"Darker days are busier. Pick a quiet day."}
-        </span>
       </div>
       <div className="field">
         <label htmlFor="tTime">Time</label>

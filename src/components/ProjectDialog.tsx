@@ -1,12 +1,12 @@
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { deadlineLabel, plural } from "../domain/format";
-import { COLORS, DEFAULT_IMPORTANCE, IMPORTANCES, IMPORTANCE_LABEL, type Importance } from "../domain/types";
+import { AREAS, AREA_LABEL, COLORS, DEFAULT_AREA, DEFAULT_IMPORTANCE, IMPORTANCES, IMPORTANCE_LABEL, type Area, type Importance } from "../domain/types";
 import { useStore } from "../store";
 import { Modal } from "./Modal";
 import { CheckIcon, Tile } from "./ui";
 
-export function ProjectDialog({ projectId }: { projectId?: string }) {
+export function ProjectDialog({ projectId, area: startArea }: { projectId?: string; area?: Area }) {
   const { projects, tasks, now, addProject, updateProject, askDeleteProject, closeDialogs } = useStore();
   const navigate = useNavigate();
   const editing = projects.find((p) => p.id === projectId);
@@ -19,6 +19,7 @@ export function ProjectDialog({ projectId }: { projectId?: string }) {
   const [colorErr, setColorErr] = useState(false);
   const [deadline, setDeadline] = useState(editing?.deadline ?? "");
   const [importance, setImportance] = useState<Importance>(editing?.importance ?? DEFAULT_IMPORTANCE);
+  const [area, setArea] = useState<Area>(editing?.area ?? startArea ?? DEFAULT_AREA);
   const [paused, setPaused] = useState(editing?.paused ?? false);
   const [nameErr, setNameErr] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
@@ -28,7 +29,7 @@ export function ProjectDialog({ projectId }: { projectId?: string }) {
 
   const submit = () => {
     if (!name.trim()) { setNameErr(true); nameRef.current?.focus(); return; }
-    const input = { name: name.trim(), color: color.hex, deadline: deadline || null, importance };
+    const input = { name: name.trim(), color: color.hex, deadline: deadline || null, importance, area };
     if (editing) {
       updateProject(editing.id, { ...input, paused });
       useStore.getState().showFlag(`Project saved: ${input.name}`);
@@ -89,6 +90,18 @@ export function ProjectDialog({ projectId }: { projectId?: string }) {
         <span className="field-help">Red is not offered, because red means High priority.</span>
       </fieldset>
       <fieldset className="field">
+        <legend>Area</legend>
+        <div className="chips">
+          {AREAS.map((a) => (
+            <label className="chip-opt" key={a}>
+              <input type="radio" name="pArea" checked={area === a} onChange={() => setArea(a)} />
+              <span>{AREA_LABEL[a]}</span>
+            </label>
+          ))}
+        </div>
+        <span className="field-help">Work and Learn have their own lists on the Priority page.</span>
+      </fieldset>
+      <fieldset className="field">
         <legend>Importance</legend>
         <div className="chips">
           {IMPORTANCES.map((n) => (
@@ -98,7 +111,7 @@ export function ProjectDialog({ projectId }: { projectId?: string }) {
             </label>
           ))}
         </div>
-        <span className="field-help">An important project comes back to the top of the main page faster.</span>
+        <span className="field-help">An important project comes back to the top of the Priority page faster.</span>
       </fieldset>
       <div className="field">
         <label htmlFor="pDate">Project deadline</label>
@@ -120,7 +133,7 @@ export function ProjectDialog({ projectId }: { projectId?: string }) {
           <div>
             <b>{name.trim() || "New project"}</b>
             <span className="small muted">
-              {IMPORTANCE_LABEL[importance]} importance. {deadline ? `Deadline ${deadlineLabel(deadline, now)}` : "No deadline"}, {plural(taskCount, "task")}. Color: {color.label}
+              {AREA_LABEL[area]}. {IMPORTANCE_LABEL[importance]} importance. {deadline ? `Deadline ${deadlineLabel(deadline, now)}` : "No deadline"}, {plural(taskCount, "task")}. Color: {color.label}
             </span>
           </div>
         </div>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asOf, balance, balanceOf, balanceTrend, daysWaiting, planToday } from "./priority";
+import { asOf, balance, balanceOf, balanceTrend, daysWaiting, inArea, planToday } from "./priority";
 import type { Project, Task } from "./types";
 
 const now = new Date(2026, 9, 8, 15, 0); // Thu 8 Oct 2026, 15:00
@@ -7,7 +7,7 @@ const now = new Date(2026, 9, 8, 15, 0); // Thu 8 Oct 2026, 15:00
 const ago = (days: number, hour = 10) => new Date(2026, 9, 8 - days, hour, 0).toISOString();
 
 function project(over: Partial<Project> = {}): Project {
-  return { id: "p", name: "P", color: "#1868DB", deadline: null, importance: 2, paused: false, note: "", createdAt: ago(30), updatedAt: ago(30), ...over };
+  return { id: "p", name: "P", color: "#1868DB", deadline: null, importance: 2, area: "work", paused: false, note: "", createdAt: ago(30), updatedAt: ago(30), ...over };
 }
 function task(over: Partial<Task> = {}): Task {
   return { id: "t", projectId: "p", name: "T", date: null, time: null, size: 60, pinned: false, done: false, doneAt: null, archivedAt: null, createdAt: ago(30), updatedAt: ago(30), ...over };
@@ -191,5 +191,37 @@ describe("balanceTrend", () => {
     expect(trend[6].total).toBeCloseTo(balance(tasks, [p], now).total, 6);
     expect(trend[6].total).toBeCloseTo(4.57, 2); // t1 + t2 = 4 h, worked yesterday
     expect(trend[3].total).toBeCloseTo(13.74, 2); // Mon 5 Oct: t1 + t3 = 2 h, no work for 27 days
+  });
+});
+
+describe("inArea", () => {
+  const w1 = project({ id: "w1", importance: 3 });
+  const w2 = project({ id: "w2" });
+  const l1 = project({ id: "l1", area: "learn", importance: 1 });
+  const projects = [w1, w2, l1];
+  const tasks = [
+    ...open(2, { projectId: "w1" }),
+    task({ id: "w-high", projectId: "w2", pinned: true }),
+    task({ id: "l-high", projectId: "l1", pinned: true }),
+    ...open(1, { projectId: "l1" }),
+  ];
+
+  it("keeps only the projects of the area and their tasks", () => {
+    const learn = inArea(tasks, projects, "learn");
+    expect(learn.projects.map((p) => p.id)).toEqual(["l1"]);
+    expect(learn.tasks.map((t) => t.id)).toEqual(["l-high", "l1-open-0"]);
+    expect(inArea(tasks, projects, "work").tasks).toHaveLength(3);
+  });
+  it("scores Work and Learn apart: each area has its own plan", () => {
+    const work = inArea(tasks, projects, "work");
+    const learn = inArea(tasks, projects, "learn");
+    const workPlan = planToday(work.tasks, work.projects, now);
+    const learnPlan = planToday(learn.tasks, learn.projects, now);
+    expect(workPlan.focus.map((r) => r.project.id)).toEqual(["w1", "w2"]);
+    expect(workPlan.due.map((x) => x.task.id)).toEqual(["w-high"]);
+    // A low Learn project is still first in its own area.
+    expect(learnPlan.focus.map((r) => r.project.id)).toEqual(["l1"]);
+    expect(learnPlan.due.map((x) => x.task.id)).toEqual(["l-high"]);
+    expect(workPlan.total + learnPlan.total).toBeCloseTo(planToday(tasks, projects, now).total, 6);
   });
 });

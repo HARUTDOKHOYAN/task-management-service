@@ -7,8 +7,7 @@ import { TaskDialog } from "./components/TaskDialog";
 import { TopNav } from "./components/TopNav";
 import { ArchivePage } from "./pages/ArchivePage";
 import { DailyPage } from "./pages/DailyPage";
-import { MainPage } from "./pages/MainPage";
-import { PlannerPage } from "./pages/PlannerPage";
+import { PriorityPage } from "./pages/PriorityPage";
 import { ProjectsPage } from "./pages/ProjectsPage";
 import { useStore } from "./store";
 
@@ -45,8 +44,8 @@ export function App() {
         {status === "ready" && (
           <Routes>
             <Route path="/" element={<DailyPage />} />
-            <Route path="/main" element={<MainPage />} />
-            <Route path="/planner" element={<PlannerPage />} />
+            <Route path="/priority" element={<PriorityPage />} />
+            <Route path="/main" element={<PriorityPage />} />
             <Route path="/projects" element={<ProjectsPage />} />
             <Route path="/archive" element={<ArchivePage />} />
             <Route path="*" element={<DailyPage />} />
@@ -57,7 +56,7 @@ export function App() {
         Create task
       </button>
       {taskDialog && <TaskDialog projectId={taskDialog.projectId} taskId={taskDialog.taskId} date={taskDialog.date} />}
-      {projectDialog && !confirmDeleteProject && <ProjectDialog projectId={projectDialog.projectId} />}
+      {projectDialog && !confirmDeleteProject && <ProjectDialog projectId={projectDialog.projectId} area={projectDialog.area} />}
       {confirmDeleteProject && <ConfirmDeleteProject projectId={confirmDeleteProject} />}
       <Flag />
     </>

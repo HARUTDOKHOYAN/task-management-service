@@ -15,7 +15,7 @@ vi.mock("./api", () => ({
 const { api } = await import("./api");
 const { useStore } = await import("./store");
 
-const P: Project = { id: "p", name: "P", color: "#1868DB", deadline: "2026-10-12", importance: 2, paused: false, note: "", createdAt: "", updatedAt: "" };
+const P: Project = { id: "p", name: "P", color: "#1868DB", deadline: "2026-10-12", importance: 2, area: "work", paused: false, note: "", createdAt: "", updatedAt: "" };
 function task(over: Partial<Task> = {}): Task {
   return { id: "t", projectId: "p", name: "T", date: null, time: null, size: 60, pinned: false, done: false, doneAt: null, archivedAt: null, createdAt: "", updatedAt: "", ...over };
 }

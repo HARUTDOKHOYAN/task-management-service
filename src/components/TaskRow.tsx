@@ -5,14 +5,14 @@ import { useStore } from "../store";
 import { canArchive } from "../domain/archive";
 import { ArchiveIcon, Lozenge, PencilIcon, Tile } from "./ui";
 
-/* With `project`, the row also shows which project the task belongs to. `compact` fits narrow side panels. */
-export function TaskRow({ x, showLevel = false, project, compact = false }: { x: TaskInfo; showLevel?: boolean; project?: Project; compact?: boolean }) {
+/* With `project`, the row also shows which project the task belongs to. */
+export function TaskRow({ x, showLevel = false, project }: { x: TaskInfo; showLevel?: boolean; project?: Project }) {
   const setDone = useStore((s) => s.setDone);
   const openTaskDialog = useStore((s) => s.openTaskDialog);
   const archiveTasks = useStore((s) => s.archiveTasks);
   const { task, overdue } = x;
   return (
-    <div className={`task${task.done ? " is-done" : ""}${compact ? " task--compact" : ""}`}>
+    <div className={`task${task.done ? " is-done" : ""}`}>
       <input
         type="checkbox"
         checked={task.done}

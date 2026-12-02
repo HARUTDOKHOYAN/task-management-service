@@ -9,12 +9,19 @@ export const IMPORTANCES: Importance[] = [3, 2, 1];
 export const DEFAULT_IMPORTANCE: Importance = 2;
 export const IMPORTANCE_LABEL: Record<Importance, string> = { 3: "High", 2: "Normal", 1: "Low" };
 
+/* Area of a project. Work and Learn are scored apart on the Priority page. */
+export type Area = "work" | "learn";
+export const AREAS: Area[] = ["work", "learn"];
+export const DEFAULT_AREA: Area = "work";
+export const AREA_LABEL: Record<Area, string> = { work: "Work", learn: "Learn" };
+
 export type Project = {
   id: string;
   name: string;
   color: string;
   deadline: string | null; // "YYYY-MM-DD"; null = no deadline
   importance: Importance; // how much attention the project needs, used by the balance score
+  area: Area; // Work or Learn: each area has its own score list
   paused: boolean; // a paused project has score 0
   note: string;
   createdAt: string;

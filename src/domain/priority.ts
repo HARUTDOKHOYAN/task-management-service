@@ -1,6 +1,6 @@
 /* Priority rules (PLAN.md). Pure functions. "now" is always passed in. */
 import { addDays, daysBetween, parseISO, startOfDay } from "./dates";
-import type { Level, OpenLevel, Project, Task } from "./types";
+import type { Area, Level, OpenLevel, Project, Task } from "./types";
 
 export type Due = {
   date: Date;
@@ -99,7 +99,7 @@ function loadDays(tasks: Task[], projects: Project[], now: Date, count: number):
 /* ---------- Balance rules (PLAN.md) ----------
    score = √hours left × importance × waiting × deadline. The goal is a total of 0. */
 
-/** How many projects the main page picks for today. */
+/** How many projects the Priority page picks for today, in each area. */
 export const FOCUS_COUNT = 2;
 const WAIT_DAYS = 7; // the waiting factor grows by 1 every 7 days without work
 const SOON_DAYS = 6; // "due this week": today and the next 6 days
@@ -168,6 +168,13 @@ export function balance(tasks: Task[], projects: Project[], now: Date): { rows: 
     .map((p) => balanceOf(p, view, projects, now))
     .sort((a, b) => b.score - a.score || b.project.importance - a.project.importance);
   return { rows, total: rows.reduce((sum, r) => sum + r.score, 0) };
+}
+
+/** The projects of one area and their tasks. Work and Learn are scored apart: pass the result to planToday() or balanceTrend(). */
+export function inArea(tasks: Task[], projects: Project[], area: Area): { tasks: Task[]; projects: Project[] } {
+  const own = projects.filter((p) => p.area === area);
+  const ids = new Set(own.map((p) => p.id));
+  return { projects: own, tasks: tasks.filter((t) => ids.has(t.projectId)) };
 }
 
 export type Plan = {

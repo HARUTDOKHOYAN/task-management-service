@@ -14,7 +14,7 @@ Stack: React 18 + TypeScript + Vite, Zustand, Express API, MongoDB.
 src/            React app
   domain/       priority rules (pure functions + tests), dates, types
   components/   UI parts (task row, dialogs, accordion, ...)
-  pages/        Main page and Projects page
+  pages/        Daily, Priority, Projects and Archive pages
   store.ts      app state, saves through the API
   api.ts        calls to the server
 server/         Express API + MongoDB, serves the built app in production

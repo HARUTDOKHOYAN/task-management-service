@@ -4,7 +4,7 @@
    npm run mock:remove remove only the demo items from your real database */
 import { MongoClient } from "mongodb";
 import { addDays, iso, startOfDay } from "../src/domain/dates";
-import { DEFAULT_SIZE, type FreeTask, type Importance, type Project, type Routine, type Task } from "../src/domain/types";
+import { DEFAULT_AREA, DEFAULT_SIZE, type FreeTask, type Importance, type Project, type Routine, type Task } from "../src/domain/types";
 
 const uri = process.env.MONGODB_URI;
 const dbName = process.env.MONGODB_DB ?? "";
@@ -30,7 +30,7 @@ const projects: Project[] = [
   { id: "p-demo-report", name: "Marketing report", color: "#227D9B", deadline: day(20), importance: 2, note: "" },
   { id: "p-demo-handbook", name: "Team handbook", color: "#BD5B00", deadline: null, importance: 1, note: "" },
   { id: "p-demo-photos", name: "Photo archive", color: "#6B6E76", deadline: null, importance: 1, paused: true, note: "" },
-].map((p, i) => ({ paused: false, ...p, importance: p.importance as Importance, createdAt: stamp(-30 + i), updatedAt: stamp(-1) }));
+].map((p, i) => ({ paused: false, area: DEFAULT_AREA, ...p, importance: p.importance as Importance, createdAt: stamp(-30 + i), updatedAt: stamp(-1) }));
 
 type Seed = Pick<Task, "projectId" | "name"> & Partial<Task>;
 const seeds: Seed[] = [

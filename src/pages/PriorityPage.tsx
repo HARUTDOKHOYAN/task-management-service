@@ -1,17 +1,28 @@
-import { BalanceBand, BalanceTrend, ScoreRules } from "../components/BalanceSummary";
+import { BalanceBand } from "../components/BalanceSummary";
 import { FocusCard, PlanTask, WaitingCard, ZeroTile } from "../components/BalanceCards";
 import { FreeTime } from "../components/FreeTime";
+import { useState } from "react";
 import { fmtLong } from "../domain/dates";
 import { fmtMinutes, fmtScore, plural } from "../domain/format";
-import { balanceTrend, planToday } from "../domain/priority";
+import { balanceTrend, inArea, planToday } from "../domain/priority";
+import { AREAS, AREA_LABEL, type Area } from "../domain/types";
+import { readArea, saveArea } from "../area";
 import { useStore } from "../store";
 
 const TREND_DAYS = 7;
 
-export function MainPage() {
-  const { projects, tasks, archived, now, openProjectDialog } = useStore();
+/* Priority page: Work and Learn each have their own score list and their own plan for today. */
+export function PriorityPage() {
+  const { projects: allProjects, tasks: openTasks, archived, now, openProjectDialog } = useStore();
+  const [area, setAreaState] = useState<Area>(readArea);
+  const setArea = (a: Area) => {
+    setAreaState(a);
+    saveArea(a);
+  };
+  const label = AREA_LABEL[area];
   // Archived tasks count as past work on a project.
-  const all = [...tasks, ...archived];
+  const { projects, tasks: all } = inArea([...openTasks, ...archived], allProjects, area);
+  const tasks = inArea(openTasks, allProjects, area).tasks;
   const plan = planToday(all, projects, now);
   const trend = balanceTrend(all, projects, now, TREND_DAYS);
   const planIds = new Set(plan.tasks.map((x) => x.task.id));
@@ -20,27 +31,38 @@ export function MainPage() {
   const headline = first ? `Start with ${first.name}` : "Everything is at zero";
   const summary = plan.tasks.length
     ? `Today's plan takes about ${fmtMinutes(plan.minutes)}. It brings the total from ${fmtScore(plan.total)} to ${fmtScore(plan.after)}.`
-    : "No work is waiting. Good time to plan ahead.";
+    : `Nothing is waiting in ${label}. Good time to plan ahead.`;
 
   return (
     <main className="page">
       <header style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         <div className="eyebrow-date">{fmtLong(now)}</div>
+        <fieldset className="seg area-switch">
+          <legend className="visually-hidden">Area</legend>
+          <div className="seg-opts">
+            {AREAS.map((a) => (
+              <label className="seg-opt" key={a}>
+                <input type="radio" name="area" checked={area === a} onChange={() => setArea(a)} />
+                <span>{AREA_LABEL[a]}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
         <h1 className="h1">{headline}</h1>
         <p className="lead">{summary}</p>
       </header>
       {projects.length === 0 ? (
         <div className="card empty empty-cta">
-          <span>No projects yet. Create a project, then add tasks to it.</span>
-          <button className="btn btn--primary" type="button" onClick={() => openProjectDialog()}>Create project</button>
+          <span>No {label} projects yet. Create a project, then add tasks to it.</span>
+          <button className="btn btn--primary" type="button" onClick={() => openProjectDialog(undefined, area)}>Create project</button>
         </div>
       ) : (
-        <BalanceBand plan={plan} trend={trend} />
+        <BalanceBand plan={plan} trend={trend} title={`${label} balance`} />
       )}
       <div className="bal-columns">
         <div className="bal-main">
           {projects.length > 0 && tasks.length === 0 && (
-            <div className="card empty">No tasks yet. Use "Create task" to add your first task.</div>
+            <div className="card empty">No {label} tasks yet. Use "Create task" to add your first task.</div>
           )}
           {plan.due.length > 0 && (
             <section className="card card--pad bal-section" aria-labelledby="due-title">
@@ -94,8 +116,6 @@ export function MainPage() {
           </div>
         </div>
         <aside className="bal-side">
-          {projects.length > 0 && <BalanceTrend trend={trend} />}
-          <ScoreRules />
           <FreeTime variant="card" />
         </aside>
       </div>
