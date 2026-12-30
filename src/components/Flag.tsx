@@ -3,22 +3,18 @@ import { useStore } from "../store";
 
 export function Flag() {
   const flag = useStore((s) => s.flag);
-  const hideFlag = useStore((s) => s.hideFlag);
+  const hide = useStore((s) => s.hideFlag);
   useEffect(() => {
     if (!flag) return;
-    const t = setTimeout(hideFlag, 5000);
-    return () => clearTimeout(t);
-  }, [flag, hideFlag]);
+    const timer = setTimeout(hide, 6000);
+    return () => clearTimeout(timer);
+  }, [flag, hide]);
   return (
-    <div>
+    <div className="flag-spot" role="status">
       {flag && (
-        <div className="flag" role="status">
+        <div className="flag">
           <span>{flag.text}</span>
-          {flag.undo && (
-            <button className="link-btn" type="button" onClick={() => { flag.undo?.(); hideFlag(); }}>
-              Undo
-            </button>
-          )}
+          {flag.undo && <button type="button" onClick={() => { hide(); flag.undo?.(); }}>Undo</button>}
         </div>
       )}
     </div>

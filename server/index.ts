@@ -2,71 +2,35 @@ import { timingSafeEqual } from "node:crypto";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import express, { type NextFunction, type Request, type Response } from "express";
-import { MongoClient, type Collection } from "mongodb";
-import { AREAS, DEFAULT_AREA, DEFAULT_IMPORTANCE, DEFAULT_SIZE, IMPORTANCES, SIZES, type Area, type FreeTask, type Importance, type Project, type Routine, type Size, type Task } from "../src/domain/types";
+import { MongoClient } from "mongodb";
+import { COLS, type Col } from "../src/domain/types";
+import { PARENT, readItem, readPatch } from "./schema";
 
 const uri = process.env.MONGODB_URI;
-const dbName = process.env.MONGODB_DB ?? "focus-list";
-const port = Number(process.env.API_PORT ?? 3001);
+const dbName = process.env.MONGODB_DB ?? "focus-list-v2";
+const port = Number(process.env.API_PORT ?? 3002);
 const host = process.env.HOST ?? "127.0.0.1";
+const user = process.env.APP_USER ?? "me";
+const password = process.env.APP_PASSWORD ?? "";
 if (!uri) throw new Error("MONGODB_URI is not set. Copy .env.example to .env.local.");
 
-type Doc<T> = T & { _id: string };
+/* Without a password, only this computer may connect. */
+const local = ["127.0.0.1", "localhost", "::1"].includes(host);
+if (!local && !password && process.env.ALLOW_NO_PASSWORD !== "1") {
+  throw new Error(`HOST is ${host}, so other devices can connect. Set APP_PASSWORD, or ALLOW_NO_PASSWORD=1 when a proxy has its own login.`);
+}
+
+type Doc = { _id: string; [key: string]: unknown };
 const client = new MongoClient(uri);
 await client.connect();
 const db = client.db(dbName);
-const projects: Collection<Doc<Project>> = db.collection("projects");
-const tasks: Collection<Doc<Task>> = db.collection("tasks");
-const freeTasks: Collection<Doc<FreeTask>> = db.collection("freeTasks");
-const routines: Collection<Doc<Routine>> = db.collection("routines");
-await tasks.createIndex({ projectId: 1 });
-
-
-const isStr = (v: unknown): v is string => typeof v === "string";
-const isStrOrNull = (v: unknown) => v === null || isStr(v);
-
-function asProject(b: Record<string, unknown>): Project | null {
-  const { id, name, color, note, createdAt, updatedAt } = b;
-  // Older projects have no importance, no area and no pause. A project can have no deadline.
-  const deadline = b.deadline ?? null;
-  const importance = b.importance ?? DEFAULT_IMPORTANCE;
-  const paused = b.paused ?? false;
-  const area = b.area ?? DEFAULT_AREA;
-  if (![id, name, color, note, createdAt, updatedAt].every(isStr) || !isStrOrNull(deadline)) return null;
-  if (!IMPORTANCES.includes(importance as Importance) || !AREAS.includes(area as Area) || typeof paused !== "boolean") return null;
-  return { id, name, color, deadline, importance, area, paused, note, createdAt, updatedAt } as Project;
-}
-function asTask(b: Record<string, unknown>): Task | null {
-  const { id, projectId, name, date, time, pinned, done, doneAt, createdAt, updatedAt } = b;
-  const archivedAt = b.archivedAt ?? null; // older tasks have no archivedAt
-  const size = b.size ?? DEFAULT_SIZE; // older tasks have no size
-  if (!SIZES.includes(size as Size)) return null;
-  if (![id, projectId, name, createdAt, updatedAt].every(isStr)) return null;
-  if (![date, time, doneAt, archivedAt].every(isStrOrNull)) return null;
-  if (typeof pinned !== "boolean" || typeof done !== "boolean") return null;
-  return { id, projectId, name, date, time, size, pinned, done, doneAt, archivedAt, createdAt, updatedAt } as Task;
-}
-function asFreeTask(b: Record<string, unknown>): FreeTask | null {
-  const { id, name, done, doneAt, createdAt, updatedAt } = b;
-  if (![id, name, createdAt, updatedAt].every(isStr) || !isStrOrNull(doneAt) || typeof done !== "boolean") return null;
-  return { id, name, done, doneAt, createdAt, updatedAt } as FreeTask;
-}
-function asRoutine(b: Record<string, unknown>): Routine | null {
-  const { id, projectId, name, doneOn, createdAt, updatedAt } = b;
-  if (![id, projectId, name, createdAt, updatedAt].every(isStr) || !isStrOrNull(doneOn)) return null;
-  return { id, projectId, name, doneOn, createdAt, updatedAt } as Routine;
-}
-const strip = <T>({ _id, ...rest }: Doc<T>) => rest as T;
+const col = (name: Col) => db.collection<Doc>(name);
+for (const [name, parent] of Object.entries(PARENT)) await col(name as Col).createIndex({ [parent.field]: 1 });
 
 const app = express();
 app.disable("x-powered-by");
-
-/* Health check for Docker. No password needed, shows no data. */
 app.get("/api/health", (_req: Request, res: Response) => void res.json({ ok: true }));
 
-/* Simple password (HTTP Basic Auth). On when APP_PASSWORD is set. */
-const password = process.env.APP_PASSWORD ?? "";
-const user = process.env.APP_USER ?? "me";
 const same = (a: string, b: string) => {
   const x = Buffer.from(a);
   const y = Buffer.from(b);
@@ -83,79 +47,74 @@ if (password) {
     res.set("WWW-Authenticate", 'Basic realm="Focus list", charset="UTF-8"').status(401).send("Login required.");
   });
 }
-
 app.use(express.json());
 
+const strip = ({ _id, ...rest }: Doc) => rest;
+const isCol = (s: unknown): s is Col => COLS.includes(s as Col);
+const fail = (res: Response, status: number, error: string) => void res.status(status).json({ error });
+
+async function parentExists(name: Col, body: Record<string, unknown>): Promise<boolean> {
+  const parent = PARENT[name];
+  if (!parent || !(parent.field in body)) return true;
+  return (await col(parent.col).findOne({ _id: String(body[parent.field]) })) !== null;
+}
+
 app.get("/api/data", async (_req: Request, res: Response) => {
-  const [p, t, f, r] = await Promise.all([
-    projects.find().sort({ createdAt: 1 }).toArray(),
-    tasks.find().toArray(),
-    freeTasks.find().toArray(),
-    routines.find().toArray(),
-  ]);
-  res.json({ projects: p.map(strip), tasks: t.map(strip), freeTasks: f.map(strip), routines: r.map(strip) });
+  const lists = await Promise.all(COLS.map(async (name) => [name, (await col(name).find().toArray()).map(strip)] as const));
+  res.set("Cache-Control", "no-store").json(Object.fromEntries(lists));
 });
 
-app.put("/api/projects/:id", async (req: Request, res: Response) => {
-  const p = asProject(req.body);
-  if (!p || p.id !== req.params.id) return void res.status(400).json({ error: "Invalid project" });
-  await projects.replaceOne({ _id: p.id }, p, { upsert: true });
-  res.json(p);
-});
-
-app.put("/api/tasks/:id", async (req: Request, res: Response) => {
-  const t = asTask(req.body);
-  if (!t || t.id !== req.params.id) return void res.status(400).json({ error: "Invalid task" });
-  await tasks.replaceOne({ _id: t.id }, t, { upsert: true });
-  res.json(t);
-});
-
-app.delete("/api/tasks/:id", async (req: Request, res: Response) => {
-  await tasks.deleteOne({ _id: String(req.params.id) });
-  res.status(204).end();
-});
-
-app.put("/api/free-tasks/:id", async (req: Request, res: Response) => {
-  const t = asFreeTask(req.body);
-  if (!t || t.id !== req.params.id) return void res.status(400).json({ error: "Invalid free time task" });
-  await freeTasks.replaceOne({ _id: t.id }, t, { upsert: true });
-  res.json(t);
-});
-
-app.put("/api/routines/:id", async (req: Request, res: Response) => {
-  const r = asRoutine(req.body);
-  if (!r || r.id !== req.params.id) return void res.status(400).json({ error: "Invalid daily job" });
-  await routines.replaceOne({ _id: r.id }, r, { upsert: true });
-  res.json(r);
-});
-
-app.delete("/api/routines/:id", async (req: Request, res: Response) => {
-  await routines.deleteOne({ _id: String(req.params.id) });
-  res.status(204).end();
-});
-
-/* Deleting a project also deletes its tasks (archived ones too) and its daily jobs. */
-app.delete("/api/projects/:id", async (req: Request, res: Response) => {
+/* Create an item. Safe to send twice. */
+app.put("/api/:col/:id", async (req: Request, res: Response) => {
+  const { col: name } = req.params;
   const id = String(req.params.id);
-  await tasks.deleteMany({ projectId: id });
-  await routines.deleteMany({ projectId: id });
-  await projects.deleteOne({ _id: id });
+  if (!isCol(name)) return fail(res, 404, "Unknown list");
+  const item = readItem(name, req.body, id);
+  if (!item) return fail(res, 400, "Invalid item");
+  if (!(await parentExists(name, item))) return fail(res, 409, "The project or task was deleted");
+  await col(name).replaceOne({ _id: id }, item, { upsert: true });
   res.status(204).end();
 });
 
-/* Production: serve the built app (npm run build) from the same server. */
+/* Change only the sent fields. Two devices can change different fields of one item. */
+app.patch("/api/:col/:id", async (req: Request, res: Response) => {
+  const { col: name } = req.params;
+  if (!isCol(name)) return fail(res, 404, "Unknown list");
+  const patch = readPatch(name, req.body);
+  if (!patch) return fail(res, 400, "Invalid change");
+  if (!(await parentExists(name, patch))) return fail(res, 409, "The project was deleted");
+  const { matchedCount } = await col(name).updateOne({ _id: String(req.params.id) }, { $set: patch });
+  if (matchedCount === 0) return fail(res, 404, "This item was deleted");
+  res.status(204).end();
+});
+
+/* Delete an item and everything inside it. */
+async function remove(name: Col, ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  for (const [child, parent] of Object.entries(PARENT)) {
+    if (parent.col !== name) continue;
+    const items = await col(child as Col).find({ [parent.field]: { $in: ids } }).toArray();
+    await remove(child as Col, items.map((x) => x._id));
+  }
+  await col(name).deleteMany({ _id: { $in: ids } });
+}
+app.delete("/api/:col/:id", async (req: Request, res: Response) => {
+  if (!isCol(req.params.col)) return fail(res, 404, "Unknown list");
+  await remove(req.params.col, [String(req.params.id)]);
+  res.status(204).end();
+});
+
+/* Production: serve the built app from the same server. */
 const dist = fileURLToPath(new URL("../dist", import.meta.url));
-const serveApp = existsSync(dist);
-if (serveApp) {
+if (existsSync(dist)) {
   app.use(express.static(dist));
-  // Any other page (for example /projects) gets index.html; React Router shows the page.
   app.use((req: Request, res: Response, next: NextFunction) => {
     if (req.method !== "GET" || req.path.startsWith("/api/")) return next();
     res.sendFile("index.html", { root: dist });
   });
 }
 
-app.listen(port, host, () => {
-  console.log(`API on http://${host}:${port} (db: ${dbName})`);
-  if (serveApp) console.log(`App on http://${host === "0.0.0.0" ? "<this-computer-ip>" : host}:${port}`);
-});
+const server = app.listen(port, host, () => console.log(`Focus list on http://${host}:${port} (db: ${dbName})`));
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+  process.on(signal, () => server.close(() => void client.close().then(() => process.exit(0))));
+}

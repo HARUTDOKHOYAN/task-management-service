@@ -1,44 +1,37 @@
 {
-  "name": "focus-list",
+  "name": "focus-list-v2",
   "private": true,
-  "version": "0.1.0",
+  "version": "2.0.0",
   "type": "module",
   "scripts": {
     "dev": "concurrently -k -n api,web -c blue,green \"npm:dev:api\" \"npm:dev:web\"",
     "dev:api": "tsx watch --env-file=.env.local server/index.ts",
     "dev:web": "vite",
-    "build": "tsc -b && vite build",
-    "preview": "vite preview",
+    "build": "tsc --noEmit && vite build",
     "start": "tsx --env-file=.env.local server/index.ts",
-    "test": "vitest run",
-    "test:coverage": "vitest run --coverage",
     "serve": "npm run build && npm start",
-    "seed:demo": "MONGODB_DB=focus-list-demo tsx --env-file=.env.local server/seed.ts",
-    "dev:demo": "MONGODB_DB=focus-list-demo npm run dev",
-    "mock:add": "tsx --env-file=.env.local server/seed.ts --add",
-    "mock:remove": "tsx --env-file=.env.local server/seed.ts --remove"
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
-    "dexie": "^4.4.6",
-    "express": "^5.2.1",
-    "mongodb": "^7.7.0",
-    "react": "^19.3.0",
-    "react-calendar": "^6.0.1",
-    "react-dom": "^19.3.0",
-    "react-router-dom": "^7.18.4",
-    "tsx": "^4.23.15",
-    "zustand": "^5.0.15"
+    "express": "^5.3.0",
+    "mongodb": "^8.0.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.8",
+    "tsx": "^4.23.18",
+    "zustand": "^5.1.1"
   },
   "devDependencies": {
     "@types/express": "^5.0.6",
-    "@types/node": "^26.6.4",
-    "@types/react": "^19.3.0",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.1.2",
-    "@vitest/coverage-v8": "^5.0.3",
-    "concurrently": "^10.0.6",
-    "typescript": "^7.0.2",
-    "vite": "^8.3.4",
-    "vitest": "^5.0.3"
+    "@vitejs/plugin-react": "^6.4.0",
+    "@vitest/coverage-v8": "^5.1.2",
+    "concurrently": "^10.1.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
   }
 }

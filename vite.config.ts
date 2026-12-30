@@ -1,13 +1,15 @@
 /// <reference types="vitest/config" />
-import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { loadEnv } from "vite";
+import { defineConfig } from "vitest/config";
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [react()],
   server: {
-    proxy: { "/api": `http://localhost:${process.env.API_PORT ?? 3001}` },
+    port: 5174,
+    proxy: { "/api": `http://127.0.0.1:${loadEnv(mode, process.cwd(), "API_").API_PORT ?? 3002}` },
   },
   test: {
-    coverage: { include: ["src/domain/priority.ts", "src/domain/freeTime.ts", "src/domain/archive.ts", "src/domain/daily.ts", "src/domain/planner.ts"], thresholds: { 100: true } },
+    coverage: { include: ["src/domain/*.ts"], exclude: ["src/domain/types.ts"], thresholds: { 100: true } },
   },
-});
+}));

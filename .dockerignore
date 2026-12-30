@@ -6,5 +6,5 @@ coverage
 .git
 .claude
 _resources
-prototype
+backups
 *.md

@@ -1,141 +1,65 @@
-import { useRef, useState } from "react";
-import { fmtMinutes } from "../domain/format";
-import { infoOf } from "../domain/priority";
-import { AREAS, AREA_LABEL, DEFAULT_SIZE, LEVEL_LABEL, SIZES, type Area, type Size, type Task } from "../domain/types";
-import { readArea } from "../area";
+import { useState } from "react";
+import { QUADRANTS, quadrantOf } from "../domain/matrix";
 import { useStore } from "../store";
-import { Modal } from "./Modal";
-import { Lozenge } from "./ui";
+import { Steps } from "./Tasks";
+import { Icon, Modal } from "./ui";
 
-export function TaskDialog({ projectId, taskId, date: startDate }: { projectId?: string; taskId?: string; date?: string }) {
-  const { projects, tasks, now, addTask, updateTask, deleteTask, closeDialogs } = useStore();
-  const editing = tasks.find((t) => t.id === taskId);
-  const [name, setName] = useState(editing?.name ?? "");
-  // The task has no area of its own: it follows its project. The area only narrows the project list.
-  const startProject = projects.find((p) => p.id === (editing?.projectId ?? projectId));
-  const [area, setArea] = useState<Area>(() => startProject?.area ?? readArea());
-  const [project, setProject] = useState(() => startProject?.id ?? projects.find((p) => p.area === area)?.id ?? "");
-  const inArea = projects.filter((p) => p.area === area);
-  const chooseArea = (a: Area) => {
-    setArea(a);
-    setProject(projects.find((p) => p.area === a)?.id ?? "");
-    setProjectErr(false);
-  };
-  const [date, setDate] = useState(editing?.date ?? startDate ?? "");
-  const [time, setTime] = useState(editing?.time ?? "");
-  const [size, setSize] = useState<Size>(editing?.size ?? DEFAULT_SIZE);
-  const [pinned, setPinned] = useState(editing?.pinned ?? false);
-  const [nameErr, setNameErr] = useState(false);
-  const [projectErr, setProjectErr] = useState(false);
-  const nameRef = useRef<HTMLInputElement>(null);
-  const projectRef = useRef<HTMLSelectElement>(null);
+export function TaskDialog({ taskId, projectId }: { taskId?: string; projectId?: string }) {
+  const { data, now, addTask, editTask, deleteTask, open } = useStore();
+  const task = data.tasks.find((t) => t.id === taskId);
+  const [name, setName] = useState(task?.name ?? "");
+  const [project, setProject] = useState(task?.projectId ?? projectId ?? data.projects[0]?.id ?? "");
+  const [important, setImportant] = useState(task?.important ?? false);
+  const [date, setDate] = useState(task?.date ?? "");
+  const [time, setTime] = useState(task?.time ?? "");
+  const [error, setError] = useState(false);
+  const close = () => open(null);
+  if (taskId && !task) return null; // deleted on another device
 
-  const draft: Task = {
-    id: "draft", projectId: project, name, date: date || null, time: date && time ? time : null,
-    size, pinned, done: false, doneAt: null, archivedAt: null, createdAt: "", updatedAt: "",
-  };
-  const x = infoOf(draft, projects, now);
-  const why = pinned ? "It is pinned." : !x.due ? "It has no deadline."
-    : x.due.days < 0 ? "The deadline has passed." : x.due.days === 0 ? "The deadline is today."
-    : x.due.days === 1 ? "The deadline is tomorrow."
-    : `The deadline is in ${x.due.days} days${x.due.fromProject ? " (project deadline)." : "."}`;
-
+  const input = { projectId: project, name: name.trim(), important, date: date || null, time: date && time ? time : null };
+  const box = QUADRANTS.find((q) => q.id === quadrantOf({ ...input, id: "", done: false, doneAt: null, archivedAt: null, createdAt: "" }, now));
   const submit = () => {
-    if (!name.trim()) { setNameErr(true); nameRef.current?.focus(); return; }
-    if (!project) { setProjectErr(true); projectRef.current?.focus(); return; }
-    const input = { projectId: project, name: name.trim(), date: draft.date, time: draft.time, size, pinned };
-    if (editing) updateTask(editing.id, input);
-    else addTask(input);
-    closeDialogs();
+    if (!input.name) return setError(true);
+    if (task) {
+      // Send only what changed, so a change from another device is kept.
+      const changed = Object.fromEntries(Object.entries(input).filter(([k, v]) => task[k as keyof typeof input] !== v));
+      if (Object.keys(changed).length) editTask(task.id, changed);
+    } else addTask(input);
+    close();
   };
-
-  const remove = editing && (
-    <button className="btn btn--subtle btn--danger-text" type="button" onClick={() => { deleteTask(editing.id); closeDialogs(); }}>
-      Delete task
-    </button>
-  );
 
   return (
     <Modal
-      id="taskDialog"
-      title={editing ? "Edit task" : "Create task"}
-      submitLabel={editing ? "Save" : "Create"}
-      onClose={closeDialogs}
-      onSubmit={submit}
-      footerStart={remove}
+      title={task ? "Task" : "New task"} submit={task ? "Save" : "Add task"} onSubmit={submit} onClose={close}
+      extra={task && <button className="btn btn-text-danger" type="button" onClick={() => { deleteTask(task.id); close(); }}><Icon name="trash" />Delete</button>}
     >
-      <p className="muted" style={{ margin: 0 }}>Fields marked with <span className="req">*</span> are required.</p>
-      <div className="field">
-        <label htmlFor="tName">Task name <span className="req">*</span></label>
-        <input
-          ref={nameRef} autoFocus className="input" id="tName" type="text" autoComplete="off"
-          placeholder="For example: Send homepage draft to client" aria-describedby="tNameErr"
-          aria-invalid={nameErr || undefined} value={name}
-          onChange={(e) => { setName(e.target.value); if (e.target.value.trim()) setNameErr(false); }}
-        />
-        <span className="field-error" id="tNameErr" hidden={!nameErr}>Write a task name.</span>
-      </div>
-      <fieldset className="field">
-        <legend>Area</legend>
-        <div className="chips">
-          {AREAS.map((a) => (
-            <label className="chip-opt" key={a}>
-              <input type="radio" name="tArea" checked={area === a} onChange={() => chooseArea(a)} />
-              <span>{AREA_LABEL[a]}</span>
-            </label>
-          ))}
+      <form className="fields" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+        <div className="field">
+          <label htmlFor="t-name">Task name</label>
+          <input id="t-name" className="input" type="text" maxLength={300} autoFocus={!task} value={name} aria-invalid={error} aria-describedby="t-name-err" onChange={(e) => { setName(e.target.value); setError(false); }} />
+          <span id="t-name-err" className="error">{error && "Write a task name."}</span>
         </div>
-      </fieldset>
-      <div className="field">
-        <label htmlFor="tProject">Project <span className="req">*</span></label>
-        <select
-          ref={projectRef} className="input" id="tProject" value={project} aria-describedby="tProjectErr tProjectHelp"
-          aria-invalid={projectErr || undefined}
-          onChange={(e) => { setProject(e.target.value); setProjectErr(false); }}
-        >
-          <option value="">Choose a project</option>
-          {inArea.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </select>
-        <span className="field-error" id="tProjectErr" hidden={!projectErr}>Choose a project.</span>
-        <span className="field-help" id="tProjectHelp">
-          {inArea.length ? `Only ${AREA_LABEL[area]} projects are in the list.` : `No ${AREA_LABEL[area]} projects yet. Create a project first.`}
-        </span>
-      </div>
-      <fieldset className="field">
-        <legend>Size</legend>
-        <div className="chips">
-          {SIZES.map((m) => (
-            <label className="chip-opt" key={m}>
-              <input type="radio" name="tSize" checked={size === m} onChange={() => setSize(m)} />
-              <span>{fmtMinutes(m)}</span>
-            </label>
-          ))}
+        <div className="field">
+          <label htmlFor="t-project">Project</label>
+          <select id="t-project" className="input" value={project} onChange={(e) => setProject(e.target.value)}>
+            {data.projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
         </div>
-        <span className="field-help">How long the task takes. More than 4 hours? Split it into smaller tasks.</span>
-      </fieldset>
-      <div className="field">
-        <label htmlFor="tDate">Deadline date</label>
-        <input
-          className="input" id="tDate" type="date" value={date}
-          onChange={(e) => { setDate(e.target.value); if (!e.target.value) setTime(""); }}
-        />
-      </div>
-      <div className="field">
-        <label htmlFor="tTime">Time</label>
-        <input className="input" id="tTime" type="time" disabled={!date} value={time} onChange={(e) => setTime(e.target.value)} />
-        <span className="field-help">No date? The task uses the project deadline, if the project has one. No time? It is due at the end of the day.</span>
-      </div>
-      {project ? (
-        <div className={`preview-priority is-${x.level}`} role="status">
-          <Lozenge level={x.level} />
-          <span>This task will be <strong>{LEVEL_LABEL[x.level]}</strong>. {why}</span>
+        <div className="field-pair">
+          <div className="field">
+            <label htmlFor="t-date">Deadline</label>
+            <input id="t-date" className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          </div>
+          <div className="field">
+            <label htmlFor="t-time">Time</label>
+            <input id="t-time" className="input" type="time" value={time} disabled={!date} onChange={(e) => setTime(e.target.value)} />
+          </div>
         </div>
-      ) : (
-        <div className="preview-priority is-low" role="status">Choose a project to see the priority.</div>
-      )}
-      <label className="check-row">
-        <input type="checkbox" checked={pinned} onChange={(e) => setPinned(e.target.checked)} /> Pin to High (stays High even if the deadline is far)
-      </label>
+        <label className="toggle"><input type="checkbox" checked={important} onChange={(e) => setImportant(e.target.checked)} />Important</label>
+        <p className={`where where-${box?.id}`}>Goes to <strong>{box?.title}</strong>. {box?.hint}.</p>
+        <button type="submit" hidden aria-hidden="true" tabIndex={-1} />
+      </form>
+      {task && <section className="modal-steps"><h3>Small tasks</h3><Steps task={task} /></section>}
     </Modal>
   );
 }

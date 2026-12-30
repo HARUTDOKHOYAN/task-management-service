@@ -1,305 +1,218 @@
 import { create } from "zustand";
-import { api } from "./api";
-import { canArchive, splitArchived } from "./domain/archive";
-import { toggledDoneOn } from "./domain/daily";
-import { DEFAULT_AREA, DEFAULT_IMPORTANCE, DEFAULT_SIZE, type Area, type FreeTask, type Project, type Routine, type Task } from "./domain/types";
+import { currentCell, tickId, tickSet } from "./domain/routines";
+import { COLS, type Col, type Data, type Repeat, type Routine, type Step, type Task } from "./domain/types";
 
+type Item<C extends Col> = Data[C][number];
 type FlagState = { id: number; text: string; undo?: () => void } | null;
-type TaskInput = Pick<Task, "projectId" | "name" | "date" | "time" | "size" | "pinned">;
-type ProjectInput = Pick<Project, "name" | "color" | "deadline" | "importance" | "area">;
+type Dialog =
+  | { kind: "task"; taskId?: string; projectId?: string }
+  | { kind: "project"; projectId?: string }
+  | { kind: "deleteProject"; projectId: string }
+  | null;
+export type TaskInput = Pick<Task, "projectId" | "name" | "important" | "date" | "time">;
 
 type State = {
   status: "loading" | "ready" | "error";
   now: Date;
-  projects: Project[];
-  /** Tasks not archived. Every list and priority function uses these. */
-  tasks: Task[];
-  /** Done tasks on the Archive page. */
-  archived: Task[];
-  freeTasks: FreeTask[];
-  routines: Routine[];
-  open: Set<string>;
+  data: Data;
   flag: FlagState;
-  taskDialog: { projectId?: string; taskId?: string; date?: string } | null;
-  projectDialog: { projectId?: string; area?: Area } | null;
-  confirmDeleteProject: string | null;
+  dialog: Dialog;
   load: () => Promise<void>;
-  tick: () => void;
+  /** Move the clock and get changes from other devices. */
+  sync: () => Promise<void>;
+  open: (dialog: Dialog) => void;
+  showFlag: (text: string, undo?: () => void) => void;
+  hideFlag: () => void;
+  addProject: (name: string, color: string) => string;
+  editProject: (id: string, name: string, color: string) => void;
+  deleteProject: (id: string) => void;
+  addTask: (input: TaskInput) => void;
+  editTask: (id: string, input: Partial<TaskInput>) => void;
   setDone: (id: string, done: boolean) => void;
-  addTask: (t: TaskInput) => void;
-  updateTask: (id: string, t: TaskInput) => void;
   deleteTask: (id: string) => void;
   archiveTasks: (ids: string[]) => void;
   restoreTask: (id: string) => void;
-  deleteArchived: (id: string) => void;
-  addRoutine: (projectId: string, name: string) => void;
-  toggleRoutine: (id: string) => void;
+  addStep: (taskId: string, name: string) => void;
+  toggleStep: (step: Step) => void;
+  deleteStep: (step: Step) => void;
+  addRoutine: (projectId: string, name: string, repeat: Repeat) => void;
+  renameRoutine: (id: string, name: string) => void;
   deleteRoutine: (id: string) => void;
-  addFreeTask: (name: string) => void;
-  setFreeDone: (id: string, done: boolean) => void;
-  addProject: (p: ProjectInput) => void;
-  updateProject: (id: string, p: Partial<Pick<Project, "name" | "color" | "deadline" | "importance" | "area" | "paused" | "note">>) => void;
-  deleteProject: (id: string) => void;
-  toggleOpen: (id: string) => void;
-  setAllOpen: (open: boolean) => void;
-  showFlag: (text: string, undo?: () => void) => void;
-  hideFlag: () => void;
-  openTaskDialog: (opts?: { projectId?: string; taskId?: string; date?: string }) => void;
-  openProjectDialog: (projectId?: string, area?: Area) => void;
-  askDeleteProject: (id: string | null) => void;
-  closeDialogs: () => void;
+  /** Check or uncheck a routine. No key = today or this week. */
+  toggleRoutine: (routine: Routine, key?: string) => void;
+  addFree: (name: string) => void;
+  finishFree: (id: string) => void;
+  deleteFree: (id: string) => void;
 };
 
-/* Open accordion items are remembered in this browser only. */
-const OPEN_KEY = "focus-list:open";
-function readOpen(): Set<string> {
-  try {
-    const raw = localStorage.getItem(OPEN_KEY);
-    return new Set(raw ? (JSON.parse(raw) as string[]) : []);
-  } catch {
-    return new Set();
-  }
-}
-function writeOpen(open: Set<string>) {
-  try {
-    localStorage.setItem(OPEN_KEY, JSON.stringify([...open]));
-  } catch {
-    /* storage blocked: not important */
-  }
-}
+const EMPTY: Data = { projects: [], tasks: [], steps: [], routines: [], ticks: [], freeTasks: [] };
+const newId = () => crypto.getRandomValues(new Uint32Array(3)).reduce((s, n) => s + n.toString(36), "");
+const stamp = () => new Date().toISOString();
 
-let flagSeq = 0;
-const newId = (p: string) => `${p}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-const stampNow = () => new Date().toISOString();
+async function call(url: string, method = "GET", body?: unknown): Promise<Response> {
+  const res = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
+  if (!res.ok) throw new Error(`${method} ${url}: ${res.status}`);
+  return res;
+}
 
 export const useStore = create<State>((set, get) => {
-  const replaceTask = (task: Task) =>
-    set((s) => ({ tasks: s.tasks.map((t) => (t.id === task.id ? task : t)) }));
-  const replaceFree = (task: FreeTask) =>
-    set((s) => ({ freeTasks: s.freeTasks.map((t) => (t.id === task.id ? task : t)) }));
-  const replaceRoutine = (routine: Routine) =>
-    set((s) => ({ routines: s.routines.map((r) => (r.id === routine.id ? routine : r)) }));
-  const replaceProject = (project: Project) =>
-    set((s) => ({ projects: s.projects.map((p) => (p.id === project.id ? project : p)) }));
-  const setOpen = (open: Set<string>) => {
-    writeOpen(open);
-    set({ open });
+  const put = <C extends Col>(c: C, change: (list: Item<C>[]) => Item<C>[]) =>
+    set((s) => ({ data: { ...s.data, [c]: change(s.data[c] as Item<C>[]) } }));
+
+  /* Saves run one after another, so an Undo never arrives before the change it undoes. */
+  let queue: Promise<void> = Promise.resolve();
+  let waiting = 0;
+  let changes = 0;
+  let failed = false;
+  const save = (url: string, method: string, body?: unknown) => {
+    waiting += 1;
+    changes += 1;
+    queue = queue
+      .then(() => call(url, method, body))
+      .then(() => undefined, () => { failed = true; })
+      .then(() => {
+        waiting -= 1;
+        if (!failed || waiting > 0) return;
+        failed = false;
+        get().showFlag("Could not save. The list now shows the saved version.");
+        refresh().catch(() => set({ status: "error" })); // no connection: say so, do not show unsaved data
+      });
   };
+
+  /** Take the server's version. Skipped while saves are on the way, so your last click is never lost. */
+  const refresh = async () => {
+    if (waiting > 0) return;
+    const before = changes;
+    const data = (await (await call("/api/data")).json()) as Data;
+    if (before !== changes) return;
+    for (const c of COLS) data[c].sort((a, b) => ("createdAt" in a && "createdAt" in b ? a.createdAt.localeCompare(b.createdAt) : 0));
+    set({ data, status: "ready", now: new Date() });
+  };
+
+  const add = <C extends Col>(c: C, item: Item<C>) => {
+    put(c, (list) => [...list.filter((x) => x.id !== item.id), item]);
+    save(`/api/${c}/${item.id}`, "PUT", item);
+  };
+  const patch = <C extends Col>(c: C, id: string, fields: Partial<Item<C>>) => {
+    put(c, (list) => list.map((x) => (x.id === id ? { ...x, ...fields } : x)));
+    save(`/api/${c}/${id}`, "PATCH", fields);
+  };
+  const drop = (c: Col, id: string) => {
+    put(c, (list) => list.filter((x) => x.id !== id));
+    save(`/api/${c}/${id}`, "DELETE");
+  };
+  const find = <C extends Col>(c: C, id: string) => (get().data[c] as Item<C>[]).find((x) => x.id === id);
 
   return {
     status: "loading",
     now: new Date(),
-    projects: [],
-    tasks: [],
-    archived: [],
-    freeTasks: [],
-    routines: [],
-    open: readOpen(),
+    data: EMPTY,
     flag: null,
-    taskDialog: null,
-    projectDialog: null,
-    confirmDeleteProject: null,
+    dialog: null,
 
     load: async () => {
       set({ status: "loading" });
-      try {
-        const { projects: rawProjects, tasks: all, freeTasks = [], routines = [] } = await api.load();
-        // Older data has no size, importance, area or pause: use the defaults. Old projects are Work.
-        const projects = rawProjects.map((p) => ({ ...p, deadline: p.deadline ?? null, importance: p.importance ?? DEFAULT_IMPORTANCE, area: p.area ?? DEFAULT_AREA, paused: p.paused ?? false }));
-        const { active: tasks, archived } = splitArchived(all.map((t) => ({ ...t, archivedAt: t.archivedAt ?? null, size: t.size ?? DEFAULT_SIZE })));
-        set({ projects, tasks, archived, freeTasks, routines, status: "ready", now: new Date() });
-      } catch {
-        set({ status: "error" });
-      }
+      await refresh().catch(() => set({ status: "error" }));
     },
-    tick: () => set({ now: new Date() }),
+    sync: async () => {
+      set({ now: new Date() });
+      if (get().status === "ready") await refresh().catch(() => undefined); // offline: keep what is on the screen
+    },
+    open: (dialog) => set({ dialog }),
+    showFlag: (text, undo) => set((s) => ({ flag: { id: (s.flag?.id ?? 0) + 1, text, undo } })),
+    hideFlag: () => set({ flag: null }),
 
-    setDone: (id, done) => {
-      const old = get().tasks.find((t) => t.id === id);
-      if (!old) return;
-      const stamp = stampNow();
-      const task: Task = { ...old, done, doneAt: done ? stamp : null, updatedAt: stamp };
-      set({ now: new Date(stamp) }); // the balance reads tasks "as of now": move the clock to this change
-      replaceTask(task);
-      persist(api.saveTask(task), () => replaceTask(old));
-      if (done) get().showFlag(`Task done: ${task.name}`, () => get().setDone(id, false));
+    addProject: (name, color) => {
+      const id = newId();
+      add("projects", { id, name, color, createdAt: stamp() });
+      return id;
+    },
+    editProject: (id, name, color) => patch("projects", id, { name, color }),
+    deleteProject: (id) => {
+      const { tasks, routines, steps, ticks } = get().data;
+      const taskIds = new Set(tasks.filter((t) => t.projectId === id).map((t) => t.id));
+      const routineIds = new Set(routines.filter((r) => r.projectId === id).map((r) => r.id));
+      set((s) => ({ data: { ...s.data,
+        tasks: tasks.filter((t) => !taskIds.has(t.id)), routines: routines.filter((r) => !routineIds.has(r.id)),
+        steps: steps.filter((x) => !taskIds.has(x.taskId)), ticks: ticks.filter((x) => !routineIds.has(x.routineId)) } }));
+      drop("projects", id);
+      get().showFlag("Project deleted");
     },
 
     addTask: (input) => {
-      const stamp = stampNow();
-      const task: Task = { ...input, id: newId("t"), done: false, doneAt: null, archivedAt: null, createdAt: stamp, updatedAt: stamp };
-      set((s) => ({ tasks: [...s.tasks, task], now: new Date(stamp) })); // see setDone
-      persist(api.saveTask(task), () => set((s) => ({ tasks: s.tasks.filter((t) => t.id !== task.id) })));
-      get().showFlag(`Task created: ${task.name}`);
+      add("tasks", { ...input, id: newId(), done: false, doneAt: null, archivedAt: null, createdAt: stamp() });
+      get().showFlag(`Task added: ${input.name}`);
     },
-
-    updateTask: (id, input) => {
-      const old = get().tasks.find((t) => t.id === id);
-      if (!old) return;
-      const task: Task = { ...old, ...input, updatedAt: stampNow() };
-      replaceTask(task);
-      persist(api.saveTask(task), () => replaceTask(old));
-      get().showFlag(`Task saved: ${task.name}`);
+    editTask: (id, input) => patch("tasks", id, input),
+    setDone: (id, done) => {
+      const task = find("tasks", id);
+      if (!task) return;
+      patch("tasks", id, { done, doneAt: done ? stamp() : null });
+      if (done) get().showFlag(`Done: ${task.name}`, () => get().setDone(id, false));
     },
-
     deleteTask: (id) => {
-      const old = get().tasks.find((t) => t.id === id);
-      if (!old) return;
-      const restore = () => {
-        set((s) => ({ tasks: [...s.tasks, old] }));
-        persist(api.saveTask(old), () => set((s) => ({ tasks: s.tasks.filter((t) => t.id !== id) })));
-      };
-      set((s) => ({ tasks: s.tasks.filter((t) => t.id !== id) }));
-      persist(api.deleteTask(id), () => set((s) => ({ tasks: [...s.tasks, old] })));
-      get().showFlag(`Task deleted: ${old.name}`, restore);
+      const task = find("tasks", id);
+      if (!task) return;
+      const steps = get().data.steps.filter((s) => s.taskId === id);
+      put("steps", (list) => list.filter((s) => s.taskId !== id));
+      drop("tasks", id);
+      get().showFlag(`Deleted: ${task.name}`, () => {
+        add("tasks", task);
+        for (const s of steps) add("steps", s);
+      });
     },
-
     archiveTasks: (ids) => {
-      const old = get().tasks.filter((t) => ids.includes(t.id) && canArchive(t));
-      if (old.length === 0) return;
-      const stamp = stampNow();
-      const moved = old.map((t) => ({ ...t, archivedAt: stamp, updatedAt: stamp }));
-      const movedIds = new Set(moved.map((t) => t.id));
-      const putBack = () =>
-        set((s) => ({ tasks: [...s.tasks, ...old], archived: s.archived.filter((t) => !movedIds.has(t.id)) }));
-      set((s) => ({ tasks: s.tasks.filter((t) => !movedIds.has(t.id)), archived: [...s.archived, ...moved] }));
-      persist(Promise.all(moved.map((t) => api.saveTask(t))), putBack);
-      const undo = () => {
-        putBack();
-        persist(Promise.all(old.map((t) => api.saveTask(t))), () =>
-          set((s) => ({ tasks: s.tasks.filter((t) => !movedIds.has(t.id)), archived: [...s.archived, ...moved] })),
-        );
-      };
-      get().showFlag(moved.length === 1 ? `Task archived: ${moved[0].name}` : `${moved.length} tasks archived`, undo);
+      const at = stamp();
+      for (const id of ids) patch("tasks", id, { archivedAt: at });
+      get().showFlag(ids.length === 1 ? "Task archived" : `${ids.length} tasks archived`, () => {
+        for (const id of ids) patch("tasks", id, { archivedAt: null });
+      });
     },
-
     restoreTask: (id) => {
-      const old = get().archived.find((t) => t.id === id);
-      if (!old) return;
-      const task: Task = { ...old, archivedAt: null, updatedAt: stampNow() };
-      set((s) => ({ archived: s.archived.filter((t) => t.id !== id), tasks: [...s.tasks, task] }));
-      persist(api.saveTask(task), () =>
-        set((s) => ({ tasks: s.tasks.filter((t) => t.id !== id), archived: [...s.archived, old] })),
-      );
-      get().showFlag(`Task restored: ${task.name}`);
+      patch("tasks", id, { archivedAt: null });
+      get().showFlag("Task is back in its project");
     },
 
-    /* Removes an archived task for good. The page asks the user first. */
-    deleteArchived: (id) => {
-      const old = get().archived.find((t) => t.id === id);
-      if (!old) return;
-      set((s) => ({ archived: s.archived.filter((t) => t.id !== id) }));
-      persist(api.deleteTask(id), () => set((s) => ({ archived: [...s.archived, old] })));
-      get().showFlag(`Deleted for good: ${old.name}`);
+    addStep: (taskId, name) => add("steps", { id: newId(), taskId, name, done: false, createdAt: stamp() }),
+    toggleStep: (step) => patch("steps", step.id, { done: !step.done }),
+    deleteStep: (step) => {
+      drop("steps", step.id);
+      get().showFlag(`Deleted: ${step.name}`, () => add("steps", step));
     },
 
-    addRoutine: (projectId, name) => {
-      const stamp = stampNow();
-      const routine: Routine = { id: newId("r"), projectId, name, doneOn: null, createdAt: stamp, updatedAt: stamp };
-      set((s) => ({ routines: [...s.routines, routine] }));
-      persist(api.saveRoutine(routine), () => set((s) => ({ routines: s.routines.filter((r) => r.id !== routine.id) })));
-      get().showFlag(`Daily job added: ${routine.name}`);
-    },
-
-    toggleRoutine: (id) => {
-      const old = get().routines.find((r) => r.id === id);
-      if (!old) return;
-      const routine: Routine = { ...old, doneOn: toggledDoneOn(old, new Date()), updatedAt: stampNow() };
-      replaceRoutine(routine);
-      persist(api.saveRoutine(routine), () => replaceRoutine(old));
-    },
-
+    addRoutine: (projectId, name, repeat) => add("routines", { id: newId(), projectId, name, repeat, createdAt: stamp() }),
+    renameRoutine: (id, name) => patch("routines", id, { name }),
     deleteRoutine: (id) => {
-      const old = get().routines.find((r) => r.id === id);
-      if (!old) return;
-      const restore = () => {
-        set((s) => ({ routines: [...s.routines, old] }));
-        persist(api.saveRoutine(old), () => set((s) => ({ routines: s.routines.filter((r) => r.id !== id) })));
-      };
-      set((s) => ({ routines: s.routines.filter((r) => r.id !== id) }));
-      persist(api.deleteRoutine(id), () => set((s) => ({ routines: [...s.routines, old] })));
-      get().showFlag(`Daily job deleted: ${old.name}`, restore);
+      const routine = find("routines", id);
+      if (!routine) return;
+      const ticks = get().data.ticks.filter((t) => t.routineId === id);
+      put("ticks", (list) => list.filter((t) => t.routineId !== id));
+      drop("routines", id);
+      get().showFlag(`Deleted: ${routine.name}`, () => {
+        add("routines", routine);
+        for (const t of ticks) add("ticks", t);
+      });
+    },
+    toggleRoutine: (routine, wanted) => {
+      set({ now: new Date() });
+      const ticks = tickSet(get().data.ticks);
+      const key = wanted ?? currentCell(routine, ticks, new Date()).key;
+      const id = tickId(routine.id, key);
+      if (ticks.has(id)) drop("ticks", id);
+      else add("ticks", { id, routineId: routine.id, key, at: stamp() });
     },
 
-    addFreeTask: (name) => {
-      const stamp = stampNow();
-      const task: FreeTask = { id: newId("f"), name, done: false, doneAt: null, createdAt: stamp, updatedAt: stamp };
-      set((s) => ({ freeTasks: [...s.freeTasks, task] }));
-      persist(api.saveFreeTask(task), () => set((s) => ({ freeTasks: s.freeTasks.filter((t) => t.id !== task.id) })));
-      get().showFlag(`Added to Free time: ${task.name}`);
+    addFree: (name) => add("freeTasks", { id: newId(), name, done: false, doneAt: null, createdAt: stamp() }),
+    finishFree: (id) => {
+      const task = find("freeTasks", id);
+      patch("freeTasks", id, { done: true, doneAt: stamp() });
+      get().showFlag(`Done: ${task?.name ?? ""}`, () => patch("freeTasks", id, { done: false, doneAt: null }));
     },
-
-    setFreeDone: (id, done) => {
-      const old = get().freeTasks.find((t) => t.id === id);
-      if (!old) return;
-      const stamp = stampNow();
-      const task: FreeTask = { ...old, done, doneAt: done ? stamp : null, updatedAt: stamp };
-      replaceFree(task);
-      persist(api.saveFreeTask(task), () => replaceFree(old));
-      if (done) get().showFlag(`Task done: ${task.name}`, () => get().setFreeDone(id, false));
+    deleteFree: (id) => {
+      const task = find("freeTasks", id);
+      if (!task) return;
+      drop("freeTasks", id);
+      get().showFlag(`Deleted: ${task.name}`, () => add("freeTasks", task));
     },
-
-    addProject: (input) => {
-      const stamp = stampNow();
-      const project: Project = { ...input, id: newId("p"), paused: false, note: "", createdAt: stamp, updatedAt: stamp };
-      set((s) => ({ projects: [...s.projects, project] }));
-      setOpen(new Set(get().open).add(project.id));
-      persist(api.saveProject(project), () =>
-        set((s) => ({ projects: s.projects.filter((p) => p.id !== project.id) })),
-      );
-      get().showFlag(`Project created: ${project.name}`);
-    },
-
-    updateProject: (id, patch) => {
-      const old = get().projects.find((p) => p.id === id);
-      if (!old) return;
-      const project: Project = { ...old, ...patch, updatedAt: stampNow() };
-      replaceProject(project);
-      persist(api.saveProject(project), () => replaceProject(old));
-    },
-
-    deleteProject: (id) => {
-      const old = get().projects.find((p) => p.id === id);
-      if (!old) return;
-      const oldTasks = get().tasks.filter((t) => t.projectId === id);
-      const oldArchived = get().archived.filter((t) => t.projectId === id);
-      const oldRoutines = get().routines.filter((r) => r.projectId === id);
-      set((s) => ({
-        projects: s.projects.filter((p) => p.id !== id),
-        tasks: s.tasks.filter((t) => t.projectId !== id),
-        archived: s.archived.filter((t) => t.projectId !== id),
-        routines: s.routines.filter((r) => r.projectId !== id),
-      }));
-      const open = new Set(get().open);
-      open.delete(id);
-      setOpen(open);
-      persist(api.deleteProject(id), () =>
-        set((s) => ({ projects: [...s.projects, old], tasks: [...s.tasks, ...oldTasks], archived: [...s.archived, ...oldArchived], routines: [...s.routines, ...oldRoutines] })),
-      );
-      get().showFlag(`Project deleted: ${old.name}`);
-    },
-
-    toggleOpen: (id) => {
-      const open = new Set(get().open);
-      if (open.has(id)) open.delete(id);
-      else open.add(id);
-      setOpen(open);
-    },
-    setAllOpen: (isOpen) => setOpen(isOpen ? new Set(get().projects.map((p) => p.id)) : new Set()),
-
-    showFlag: (text, undo) => set({ flag: { id: ++flagSeq, text, undo } }),
-    hideFlag: () => set({ flag: null }),
-    openTaskDialog: (opts) => set({ taskDialog: opts ?? {} }),
-    openProjectDialog: (projectId, area) => set({ projectDialog: { projectId, area } }),
-    askDeleteProject: (id) => set({ confirmDeleteProject: id }),
-    closeDialogs: () => set({ taskDialog: null, projectDialog: null, confirmDeleteProject: null }),
   };
 });
-
-/* Show the change at once, save in the background. On failure, roll back and tell the user. */
-function persist(save: Promise<unknown>, rollback: () => void) {
-  save.catch(() => {
-    rollback();
-    useStore.getState().showFlag("Could not save. Check the server and try again.");
-  });
-}

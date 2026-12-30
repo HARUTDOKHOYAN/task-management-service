@@ -32,14 +32,15 @@ Edit `.env`:
 
 ```env
 MONGODB_URI=mongodb://mongo:27017
-MONGODB_DB=focus-list
+MONGODB_DB=focus-list-v2
 APP_USER=me
 APP_PASSWORD=
+ALLOW_NO_PASSWORD=1
 APP_PORT=APP_PC_IP:3001
 ```
 
 - `APP_PORT=192.168.1.50:3001` (the app PC's own IP): the app listens only on the local network, not on every interface.
-- `APP_PASSWORD` stays empty: nginx does the login.
+- `APP_PASSWORD` stays empty: nginx does the login. `ALLOW_NO_PASSWORD=1` tells the app that this is OK.
 
 ### 2. Start
 

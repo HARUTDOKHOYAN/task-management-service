@@ -1,33 +1,24 @@
-import { ProjectAccordion } from "../components/ProjectAccordion";
-import { plural } from "../domain/format";
+import { Link } from "react-router-dom";
+import { Bar, Icon, plural } from "../components/ui";
+import { projectStatuses } from "../domain/balance";
 import { useStore } from "../store";
 
+/* Project list for the phone. On a computer the list is in the sidebar. */
 export function ProjectsPage() {
-  const { projects, tasks, now, open, setAllOpen, openProjectDialog } = useStore();
+  const { data, now, open } = useStore();
   return (
-    <main className="page page--narrow">
+    <div className="narrow">
       <header className="page-head">
-        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          <h1 className="h1">Projects</h1>
-          <p className="lead">{plural(projects.length, "project")}.{projects.length > 0 && " Click a project to see all its tasks."}</p>
-        </div>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <button className="btn" type="button" onClick={() => setAllOpen(true)}>Expand all</button>
-          <button className="btn" type="button" onClick={() => setAllOpen(false)}>Collapse all</button>
-          <button className="btn" type="button" onClick={() => openProjectDialog()}>Create project</button>
-        </div>
+        <h1>Projects</h1>
+        <button className="btn btn-main" type="button" onClick={() => open({ kind: "project" })}><Icon name="plus" />New project</button>
       </header>
-      {projects.length === 0 && (
-        <div className="card empty empty-cta">
-          <span>No projects yet. Create your first project to start.</span>
-          <button className="btn btn--primary" type="button" onClick={() => openProjectDialog()}>Create project</button>
-        </div>
-      )}
-      <div className="accordion">
-        {projects.map((p) => (
-          <ProjectAccordion key={p.id} project={p} tasks={tasks} projects={projects} now={now} isOpen={open.has(p.id)} />
-        ))}
-      </div>
-    </main>
+      {data.projects.length === 0 && <p className="blank muted">No projects yet.</p>}
+      {projectStatuses(data, now).map((r) => (
+        <Link className="card status" to={`/p/${r.project.id}`} key={r.project.id}>
+          <span className="status-top"><i className="dot" style={{ background: r.project.color }} /><span className="name">{r.project.name}</span><span className="muted">{plural(r.open, "open task")}</span></span>
+          <Bar value={r.total ? r.done / r.total : 0} color={r.project.color} label={`${r.done} of ${r.total} tasks done`} />
+        </Link>
+      ))}
+    </div>
   );
 }
