@@ -1,4 +1,3 @@
-import { timingSafeEqual } from "node:crypto";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import express, { type NextFunction, type Request, type Response } from "express";
@@ -10,16 +9,9 @@ const uri = process.env.MONGODB_URI;
 const dbName = process.env.MONGODB_DB ?? "focus-list-v2";
 const port = Number(process.env.API_PORT ?? 3002);
 const host = process.env.HOST ?? "127.0.0.1";
-const user = process.env.APP_USER ?? "me";
-const password = process.env.APP_PASSWORD ?? "";
 if (!uri) throw new Error("MONGODB_URI is not set. Copy .env.example to .env.local.");
 
-/* Without a password, only this computer may connect. */
-const local = ["127.0.0.1", "localhost", "::1"].includes(host);
-if (!local && !password && process.env.ALLOW_NO_PASSWORD !== "1") {
-  throw new Error(`HOST is ${host}, so other devices can connect. Set APP_PASSWORD, or ALLOW_NO_PASSWORD=1 when a proxy has its own login.`);
-}
-
+/* The app has no login. Only this computer, or a proxy with its own login, may reach it. */
 type Doc = { _id: string; [key: string]: unknown };
 const client = new MongoClient(uri);
 await client.connect();
@@ -31,22 +23,6 @@ const app = express();
 app.disable("x-powered-by");
 app.get("/api/health", (_req: Request, res: Response) => void res.json({ ok: true }));
 
-const same = (a: string, b: string) => {
-  const x = Buffer.from(a);
-  const y = Buffer.from(b);
-  return x.length === y.length && timingSafeEqual(x, y);
-};
-if (password) {
-  app.use((req: Request, res: Response, next: NextFunction) => {
-    const [scheme, encoded] = (req.headers.authorization ?? "").split(" ");
-    if (scheme === "Basic" && encoded) {
-      const decoded = Buffer.from(encoded, "base64").toString();
-      const i = decoded.indexOf(":");
-      if (i > 0 && same(decoded.slice(0, i), user) && same(decoded.slice(i + 1), password)) return next();
-    }
-    res.set("WWW-Authenticate", 'Basic realm="Focus list", charset="UTF-8"').status(401).send("Login required.");
-  });
-}
 app.use(express.json());
 
 const strip = ({ _id, ...rest }: Doc) => rest;

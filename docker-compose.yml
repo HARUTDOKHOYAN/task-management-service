@@ -8,10 +8,6 @@ services:
     environment:
       MONGODB_URI: ${MONGODB_URI:-mongodb://mongo:27017}
       MONGODB_DB: ${MONGODB_DB:-focus-list-v2}
-      APP_USER: ${APP_USER:-me}
-      APP_PASSWORD: ${APP_PASSWORD:-}
-      # OK while the port below is open only to this server or to a proxy with its own login.
-      ALLOW_NO_PASSWORD: ${ALLOW_NO_PASSWORD:-0}
     ports:
       # Default: only this server can connect (for example nginx). Not open to the internet.
       - "${APP_PORT:-127.0.0.1:3002}:3002"
@@ -28,7 +24,8 @@ services:
       timeout: 5s
       retries: 10
 
-  # Optional HTTPS with a free certificate. Needs a domain that points to your public IP.
+  # Optional HTTPS with a free certificate. The app has no login: add one in the Caddyfile (basic_auth) first.
+  # Needs a domain that points to your public IP.
   # Start with: docker compose --profile https up -d
   caddy:
     image: caddy:2

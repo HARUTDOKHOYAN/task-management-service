@@ -22,11 +22,11 @@ It uses its own database (`focus-list-v2`) and ports (5174, 3002). The data of t
 | `npm run test:coverage` | Tests with coverage (`src/domain` must be 100%) |
 | `npm run serve` | Production build, one port: http://localhost:3002 |
 
-To use it from your phone: set `HOST=0.0.0.0` and `APP_PASSWORD` in `.env.local`, then `npm run serve`.
-The server does not start on the network without a password.
+To use it from your phone: set `HOST=0.0.0.0` in `.env.local`, then `npm run serve`.
+**The app has no login.** Everyone who can reach the port can see, change and delete everything. Never open the port to the internet. Use a proxy with a login (nginx) in front.
 
-Docker: create a file `.env` with one line, `APP_PASSWORD=your-password`, then run `docker compose up -d --build`.
-Other settings are in `.env.docker.example`. nginx on another PC: see [docs/NGINX.md](docs/NGINX.md). When nginx already has a login, use `ALLOW_NO_PASSWORD=1` instead.
+Docker: `cp .env.docker.example .env`, then run `docker compose up -d --build`.
+Other settings are in `.env.docker.example`. nginx on another PC: see [docs/NGINX.md](docs/NGINX.md).
 
 ## Rules
 
